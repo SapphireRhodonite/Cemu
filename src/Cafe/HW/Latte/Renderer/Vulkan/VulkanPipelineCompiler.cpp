@@ -9,58 +9,7 @@
 #include "util/helpers/helpers.h"
 #include "util/helpers/Serializer.h"
 #include "Cafe/HW/Latte/Common/RegisterSerializer.h"
-
-/* rects emulation */
-
-void rectsEmulationGS_outputSingleVertex(std::string& gsSrc, LatteDecompilerShader* vertexShader, LatteShaderPSInputTable* psInputTable, sint32 vIdx, const LatteContextRegister& latteRegister)
-{
-	auto parameterMask = vertexShader->outputParameterMask;
-	for (uint32 i = 0; i < 32; i++)
-	{
-		if ((parameterMask & (1 << i)) == 0)
-			continue;
-		sint32 vsSemanticId = psInputTable->getVertexShaderOutParamSemanticId(latteRegister.GetRawView(), i);
-		if (vsSemanticId < 0)
-			continue;
-		// make sure PS has matching input
-		if (!psInputTable->hasPSImportForSemanticId(vsSemanticId))
-			continue;
-		gsSrc.append(fmt::format("passParameterSem{}Out = passParameterSem{}In[{}];\r\n", vsSemanticId, vsSemanticId, vIdx));
-	}
-	gsSrc.append(fmt::format("gl_Position = gl_in[{}].gl_Position;\r\n", vIdx));
-	gsSrc.append("EmitVertex();\r\n");
-}
-
-void rectsEmulationGS_outputGeneratedVertex(std::string& gsSrc, LatteDecompilerShader* vertexShader, LatteShaderPSInputTable* psInputTable, const char* variant, const LatteContextRegister& latteRegister)
-{
-	auto parameterMask = vertexShader->outputParameterMask;
-	for (uint32 i = 0; i < 32; i++)
-	{
-		if ((parameterMask & (1 << i)) == 0)
-			continue;
-		sint32 vsSemanticId = psInputTable->getVertexShaderOutParamSemanticId(latteRegister.GetRawView(), i);
-		if (vsSemanticId < 0)
-			continue;
-		// make sure PS has matching input
-		if (!psInputTable->hasPSImportForSemanticId(vsSemanticId))
-			continue;
-		gsSrc.append(fmt::format("passParameterSem{}Out = gen4thVertex{}(passParameterSem{}In[0], passParameterSem{}In[1], passParameterSem{}In[2]);\r\n", vsSemanticId, variant, vsSemanticId, vsSemanticId, vsSemanticId));
-	}
-	gsSrc.append(fmt::format("gl_Position = gen4thVertex{}(gl_in[0].gl_Position, gl_in[1].gl_Position, gl_in[2].gl_Position);\r\n", variant));
-	gsSrc.append("EmitVertex();\r\n");
-}
-
-void rectsEmulationGS_outputVerticesCode(std::string& gsSrc, LatteDecompilerShader* vertexShader, LatteShaderPSInputTable* psInputTable, sint32 p0, sint32 p1, sint32 p2, sint32 p3, const char* variant, const LatteContextRegister& latteRegister)
-{
-	sint32 pList[4] = { p0, p1, p2, p3 };
-	for (sint32 i = 0; i < 4; i++)
-	{
-		if (pList[i] == 3)
-			rectsEmulationGS_outputGeneratedVertex(gsSrc, vertexShader, psInputTable, variant, latteRegister);
-		else
-			rectsEmulationGS_outputSingleVertex(gsSrc, vertexShader, psInputTable, pList[i], latteRegister);
-	}
-}
+#include "HW/Latte/Renderer/RendererCore.h"
 
 RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader, const LatteContextRegister& latteRegister)
 {
@@ -177,54 +126,54 @@ PipelineCompiler::~PipelineCompiler()
 		m_renderPassObj->decRef();
 };
 
-VkFormat PipelineCompiler::GetVertexFormat(uint8 format)
+VkFormat PipelineCompiler::GetVertexFormat(Latte::E_HWFMT format)
 {
 	switch (format)
 	{
-	case FMT_32_32_32_32_FLOAT:
+	case Latte::E_HWFMT::HWFMT_32_32_32_32_FLOAT:
 		return VK_FORMAT_R32G32B32A32_UINT;
-	case FMT_32_32_32_FLOAT:
+	case Latte::E_HWFMT::HWFMT_32_32_32_FLOAT:
 		return VK_FORMAT_R32G32B32_UINT;
-	case FMT_32_32_FLOAT:
+	case Latte::E_HWFMT::HWFMT_32_32_FLOAT:
 		return VK_FORMAT_R32G32_UINT;
-	case FMT_32_FLOAT:
+	case Latte::E_HWFMT::HWFMT_32_FLOAT:
 		return VK_FORMAT_R32_UINT;
-	case FMT_8_8_8_8:
+	case Latte::E_HWFMT::HWFMT_8_8_8_8:
 		return VK_FORMAT_R8G8B8A8_UINT;
-	case FMT_8_8_8:
+	case Latte::E_HWFMT::HWFMT_8_8_8:
 		return VK_FORMAT_R8G8B8_UINT;
-	case FMT_8_8:
+	case Latte::E_HWFMT::HWFMT_8_8:
 		return VK_FORMAT_R8G8_UINT;
-	case FMT_8:
+	case Latte::E_HWFMT::HWFMT_8:
 		return VK_FORMAT_R8_UINT;
-	case FMT_32_32_32_32:
+	case Latte::E_HWFMT::HWFMT_32_32_32_32:
 		return VK_FORMAT_R32G32B32A32_UINT;
-	case FMT_32_32_32:
+	case Latte::E_HWFMT::HWFMT_32_32_32:
 		return VK_FORMAT_R32G32B32_UINT;
-	case FMT_32_32:
+	case Latte::E_HWFMT::HWFMT_32_32:
 		return VK_FORMAT_R32G32_UINT;
-	case FMT_32:
+	case Latte::E_HWFMT::HWFMT_32:
 		return VK_FORMAT_R32_UINT;
-	case FMT_16_16_16_16:
+	case Latte::E_HWFMT::HWFMT_16_16_16_16:
 		return VK_FORMAT_R16G16B16A16_UINT; // verified to match OpenGL
-	case FMT_16_16_16:
+	case Latte::E_HWFMT::HWFMT_16_16_16:
 		return VK_FORMAT_R16G16B16_UINT;
-	case FMT_16_16:
+	case Latte::E_HWFMT::HWFMT_16_16:
 		return VK_FORMAT_R16G16_UINT;
-	case FMT_16:
+	case Latte::E_HWFMT::HWFMT_16:
 		return VK_FORMAT_R16_UINT;
-	case FMT_16_16_16_16_FLOAT:
+	case Latte::E_HWFMT::HWFMT_16_16_16_16_FLOAT:
 		return VK_FORMAT_R16G16B16A16_UINT; // verified to match OpenGL
-	case FMT_16_16_16_FLOAT:
+	case Latte::E_HWFMT::HWFMT_16_16_16_FLOAT:
 		return VK_FORMAT_R16G16B16_UINT;
-	case FMT_16_16_FLOAT:
+	case Latte::E_HWFMT::HWFMT_16_16_FLOAT:
 		return VK_FORMAT_R16G16_UINT;
-	case FMT_16_FLOAT:
+	case Latte::E_HWFMT::HWFMT_16_FLOAT:
 		return VK_FORMAT_R16_UINT;
-	case FMT_2_10_10_10:
+	case Latte::E_HWFMT::HWFMT_2_10_10_10:
 		return VK_FORMAT_R32_UINT; // verified to match OpenGL
 	default:
-		cemuLog_log(LogType::Force, "Unsupported vertex format: {:02x}", format);
+		cemuLog_log(LogType::Force, "Unsupported vertex format: {:02x}", (uint32)format);
 		assert_dbg();
 		return VK_FORMAT_UNDEFINED;
 	}
@@ -423,6 +372,7 @@ void PipelineCompiler::InitVertexInputState(const LatteContextRegister& latteReg
 	for (auto& bufferGroup : fetchShader->bufferGroups)
 	{
 		std::optional<LatteConst::VertexFetchType2> fetchType;
+		std::optional<uint32> bufferInstanceDivisor; // instance divisor for this buffer
 
 		for (sint32 j = 0; j < bufferGroup.attribCount; ++j)
 		{
@@ -446,8 +396,9 @@ void PipelineCompiler::InitVertexInputState(const LatteContextRegister& latteReg
 
 			if (attr.fetchType == LatteConst::INSTANCE_DATA)
 			{
-				cemu_assert_debug(attr.aluDivisor == 1); // other divisor not yet supported
-				// use VK_EXT_vertex_attribute_divisor
+				uint32 divisor = attr.GetInstanceDivisor(latteRegister.GetRawView());
+				cemu_assert_debug(!bufferInstanceDivisor.has_value() || bufferInstanceDivisor == divisor); // Latte can set different divisors per attribute and thus have more than one divisor per buffer, but we don't support this yet
+				bufferInstanceDivisor = divisor;
 			}
 		}
 
@@ -472,6 +423,18 @@ void PipelineCompiler::InitVertexInputState(const LatteContextRegister& latteReg
 		}
 		entry.binding = bufferIndex;
 		vertexInputBindingDescription.emplace_back(entry);
+
+		if (bufferInstanceDivisor.has_value() && entry.inputRate == VK_VERTEX_INPUT_RATE_INSTANCE && bufferStride != 0 && bufferInstanceDivisor != 1)
+		{
+			uint32 instanceDivisor = *bufferInstanceDivisor;
+			auto vkRenderer = VulkanRenderer::GetInstance();
+			if (instanceDivisor == 0 || instanceDivisor > 0xFFFF || !vkRenderer->m_featureControl.deviceExtensions.vertex_attribute_divisor)
+			{
+				cemuLog_log(LogType::Force, "Vulkan: Unsupported vertex attribute divisor {}", instanceDivisor);
+			}
+			else
+				m_vertexInputBindingDivisors.push_back({bufferIndex, instanceDivisor});
+		}
 	}
 
 	vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -479,6 +442,13 @@ void PipelineCompiler::InitVertexInputState(const LatteContextRegister& latteReg
 	vertexInputInfo.pVertexBindingDescriptions = vertexInputBindingDescription.data();
 	vertexInputInfo.vertexAttributeDescriptionCount = vertexInputAttributeDescription.size();
 	vertexInputInfo.pVertexAttributeDescriptions = vertexInputAttributeDescription.data();
+	if (!m_vertexInputBindingDivisors.empty())
+	{
+		m_vertexInputDivisorState.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_DIVISOR_STATE_CREATE_INFO_KHR;
+		m_vertexInputDivisorState.vertexBindingDivisorCount = static_cast<uint32>(m_vertexInputBindingDivisors.size());
+		m_vertexInputDivisorState.pVertexBindingDivisors = m_vertexInputBindingDivisors.data();
+		vertexInputInfo.pNext = &m_vertexInputDivisorState;
+	}
 }
 
 void PipelineCompiler::InitInputAssemblyState(const Latte::LATTE_VGT_PRIMITIVE_TYPE::E_PRIMITIVE_TYPE primitiveMode)
@@ -866,6 +836,10 @@ void PipelineCompiler::InitDynamicState(PipelineInfo* pipelineInfo, bool usesBle
 		dynamicStates.emplace_back(VK_DYNAMIC_STATE_DEPTH_BIAS);
 		pipelineInfo->usesDepthBias = true;
 	}
+	if (VulkanRenderer::GetInstance()->UseAttachmentFeedbackLoop())
+	{
+		dynamicStates.emplace_back(VK_DYNAMIC_STATE_ATTACHMENT_FEEDBACK_LOOP_ENABLE_EXT);
+	}
 
 	dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
 	dynamicState.dynamicStateCount = dynamicStates.size();
@@ -890,7 +864,7 @@ bool PipelineCompiler::InitFromCurrentGPUState(PipelineInfo* pipelineInfo, const
 	m_requestRobustBufferAccess = requireRobustBufferAccess;
 
 	// if required generate RECT emulation geometry shader
-	if (!vkRenderer->m_featureControl.deviceExtensions.nv_fill_rectangle && isPrimitiveRect)
+	if (isPrimitiveRect && vkRenderer->m_featureControl.geometryShader && !vkRenderer->m_featureControl.deviceExtensions.nv_fill_rectangle)
 	{
 		cemu_assert(m_vkGeometryShader == nullptr); // todo - handle cases where the game already provides a GS
 		m_rectEmulationGS = rectsEmulationGS_generate(pipelineInfo->vertexShader, latteRegister);

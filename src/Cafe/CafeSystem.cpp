@@ -1,6 +1,5 @@
 #include "Cafe/OS/common/OSCommon.h"
 #include "WindowSystem.h"
-#include "Cafe/OS/libs/gx2/GX2.h"
 #include "Cafe/GameProfile/GameProfile.h"
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterInternal.h"
 #include "Cafe/HW/Espresso/Recompiler/PPCRecompiler.h"
@@ -19,6 +18,7 @@
 #include "Cafe/TitleList/TitleList.h"
 #include "Cafe/TitleList/GameInfo.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
+#include "Cafe/OS/libs/coreinit/coreinit_IPC.h"
 #include "Cafe/OS/libs/snd_core/ax.h"
 #include "Cafe/OS/RPL/rpl.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
@@ -27,6 +27,7 @@
 #include "GamePatch.h"
 #include "HW/Espresso/Debugger/GDBStub.h"
 
+#include "Common/CafeStaticVar.h"
 #include "Cafe/IOSU/legacy/iosu_ioctl.h"
 #include "Cafe/IOSU/legacy/iosu_act.h"
 #include "Cafe/IOSU/legacy/iosu_fpd.h"
@@ -169,7 +170,7 @@ void LoadMainExecutable()
 	else
 	{
 		// RPX
-		RPLLoader_AddDependency(_pathToExecutable.c_str());
+		RPLLoader_AddDependency(_pathToExecutable.c_str(), true);
 		applicationRPX = RPLLoader_LoadFromMemory(rpxData, rpxSize, (char*)_pathToExecutable.c_str());
 		if (!applicationRPX)
 		{
@@ -194,7 +195,6 @@ void LoadMainExecutable()
 		currentBaseApplicationHash = generateHashFromRawRPXData(baseRpxData, baseRpxSize);
 	}
 	free(baseRpxData);
-	debug_printf("RPXHash: 0x%08x\n", currentBaseApplicationHash);
 }
 
 fs::path getTitleSavePath()
@@ -255,7 +255,7 @@ void InfoLog_PrintActiveSettings()
 		if (!GetConfig().vk_accurate_barriers.GetValue())
 			cemuLog_log(LogType::Force, "Accurate barriers are disabled!");
 	}
-#if ENABLE_METAL
+#ifdef ENABLE_METAL
 	else if (ActiveSettings::GetGraphicsAPI() == GraphicAPI::kMetal)
 	{
 	    cemuLog_log(LogType::Force, "Async compile: {}", GetConfig().async_compile.GetValue() ? "true" : "false");
@@ -461,9 +461,11 @@ namespace CafeSystem
 	static SystemImplementation* s_implementation{nullptr};
     bool sLaunchModeIsStandalone = false;
 	std::optional<std::vector<std::string>> s_overrideArgs;
+	std::optional<sint32> s_foregroundReturnStatus;
 
 	bool sSystemRunning = false;
 	TitleId sForegroundTitleId = 0;
+	static TitleCompatibility s_foregroundTitleCompatibility = TitleCompatibility::Default;
 
 	bool sTitlePaused = false;
 
@@ -519,21 +521,43 @@ namespace CafeSystem
 	std::string GetWindowsNamedVersion(uint32& buildNumber)
 	{
 		char productName[256];
+		char buildNumberStr[32];
+		char featureVersion[32];
 		HKEY hKey;
 		DWORD dwType = REG_SZ;
 		DWORD dwSize = sizeof(productName);
+		buildNumber = 0;
+		featureVersion[0] = '\0';
 		if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", 0, KEY_QUERY_VALUE, &hKey) == ERROR_SUCCESS)
 		{
 			if (RegQueryValueExA(hKey, "ProductName", NULL, &dwType, (LPBYTE)productName, &dwSize) != ERROR_SUCCESS)
 				strcpy(productName, "Windows");
+			dwType = REG_SZ;
+			dwSize = sizeof(buildNumberStr);
+			if (RegQueryValueExA(hKey, "CurrentBuildNumber", NULL, &dwType, (LPBYTE)buildNumberStr, &dwSize) == ERROR_SUCCESS)
+				buildNumber = (uint32)atoi(buildNumberStr);
+			dwType = REG_SZ;
+			dwSize = sizeof(featureVersion);
+			if (RegQueryValueExA(hKey, "DisplayVersion", NULL, &dwType, (LPBYTE)featureVersion, &dwSize) != ERROR_SUCCESS)
+			{
+				dwType = REG_SZ;
+				dwSize = sizeof(featureVersion);
+				if (RegQueryValueExA(hKey, "ReleaseId", NULL, &dwType, (LPBYTE)featureVersion, &dwSize) != ERROR_SUCCESS)
+					featureVersion[0] = '\0';
+			}
 			RegCloseKey(hKey);
 		}
-		OSVERSIONINFO osvi;
-		ZeroMemory(&osvi, sizeof(OSVERSIONINFO));
-		osvi.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
-		GetVersionEx(&osvi);
-		buildNumber = osvi.dwBuildNumber;
-		return std::string(productName);
+		std::string result(productName);
+		// ProductName still reads as "Windows 10" on Windows 11. Find and replace with "Windows 11" based on build number.
+		if (buildNumber >= 22000)
+		{
+			size_t pos = result.find("Windows 10");
+			if (pos != std::string::npos)
+				result.replace(pos, 10, "Windows 11");
+		}
+		if (featureVersion[0] != '\0')
+			result += fmt::format(" {}", featureVersion);
+		return result;
 	}
 	#endif
 
@@ -554,8 +578,9 @@ namespace CafeSystem
 			platform = "Linux (AppImage)";
 		else if (getenv ("SNAP"))
 			platform = "Linux (Snap)";
-		else if (platform = getenv ("container"))
+		else if (getenv ("container"))
 		{
+			platform = getenv ("container");
 			if (strcmp (platform, "flatpak") == 0)
 				platform = "Linux (Flatpak)";
 		}
@@ -625,9 +650,6 @@ namespace CafeSystem
 		cemuLog_log(LogType::Force, "Used CPU extensions: {}", g_CPUFeatures.GetCommaSeparatedExtensionList());
 		// misc systems
 		rplSymbolStorage_init();
-		// allocate memory for all SysAllocators
-		// must happen before COS module init, but also before iosu::kernel::Initialize()
-		SysAllocatorContainer::GetInstance().Initialize();
 		// init IOSU modules
 		for(auto& module : s_iosuModules)
 			module->SystemLaunch();
@@ -665,6 +687,7 @@ namespace CafeSystem
 		// shutdown IOSU modules
 		for(auto it = s_iosuModules.rbegin(); it != s_iosuModules.rend(); ++it)
 			(*it)->SystemExit();
+		cemu_assert_debug(!IOSUStaticData::HasAnyAllocations()); // check for leak
         s_initialized = false;
     }
 
@@ -685,6 +708,77 @@ namespace CafeSystem
         fsc_unmount("/vol/storage_mlc01/", FSC_PRIORITY_BASE);
         fsc_unmount("/cemuBossStorage/", FSC_PRIORITY_BASE);
     }
+
+	void MountExtras()
+	{
+		for (const auto& [host_path, emulatedPath] : LaunchSettings::CosMounts())
+		{
+			FSCDeviceHostFS_Mount(boost::nowide::narrow(emulatedPath), _pathToUtf8(host_path), FSC_PRIORITY_BASE);
+		}
+	}
+
+	void UnmountExtras()
+	{
+		for (const auto& [_, emulatedPath] : LaunchSettings::CosMounts())
+		{
+			fsc_unmount(boost::nowide::narrow(emulatedPath), FSC_PRIORITY_BASE);
+		}
+	}
+
+	static void IdentifyTitle(TitleId titleId)
+	{
+		s_foregroundTitleCompatibility = TitleCompatibility::Default;
+		switch (titleId)
+		{
+		case 0x0005000010100600: // Tekken Tag Tournament 2 (JP)
+		case 0x000500001010F800: // Tekken Tag Tournament 2 (EU)
+		case 0x0005000010110000: // Tekken Tag Tournament 2 (US)
+			s_foregroundTitleCompatibility = TitleCompatibility::TekkenTagTournament2;
+			break;
+		case 0x000500001017BF00: // Art Academy: Home Studio (US)
+		case 0x000500001017BE00: // Art Academy: Home Studio (JP)
+		case 0x000500001017B500: // Art Academy: Atelier (EU)
+			s_foregroundTitleCompatibility = TitleCompatibility::ArtAcademyHomeStudio;
+			break;
+		case 0x0005000010101C00: // New Super Mario Bros. U (JP)
+		case 0x0005000010101D00: // New Super Mario Bros. U (US)
+		case 0x0005000010101E00: // New Super Mario Bros. U (EU)
+			s_foregroundTitleCompatibility = TitleCompatibility::NewSuperMarioBrosU;
+			break;
+		case 0x000500001014B700: // New Super Mario Bros. U + New Super Luigi U (US)
+		case 0x000500001014B800: // New Super Mario Bros. U + New Super Luigi U (EU)
+			s_foregroundTitleCompatibility = TitleCompatibility::NewSuperMarioBrosUAndNewSuperLuigiU;
+			break;
+		case 0x0005000010142300: // New Super Luigi U (US)
+		case 0x0005000010142400: // New Super Luigi U (EU)
+			s_foregroundTitleCompatibility = TitleCompatibility::NewSuperLuigiU;
+			break;
+		case 0x00050000101D0300: // Project Zero: Maiden of Black Water (EU)
+		case 0x00050000101D0600: // Fatal Frame: Maiden of Black Water (US)
+		case 0x000500001014D200: // Project Zero: Maiden of Black Water (JP)
+		case 0x00050000101D3F00: // Project Zero: Maiden of Black Water (Trial, EU)
+			s_foregroundTitleCompatibility = TitleCompatibility::FatalFrameMaidenOfBlackWater;
+			break;
+		case 0x0005000010147900: // PAC-MAN and the Ghostly Adventures (EU)
+		case 0x0005000010146300: // PAC-MAN and the Ghostly Adventures (US)
+			s_foregroundTitleCompatibility = TitleCompatibility::PacManAndTheGhostlyAdventures;
+			break;
+		case 0x000500001017E500: // PAC-MAN and the Ghostly Adventures 2 (EU)
+		case 0x000500001017E600: // PAC-MAN and the Ghostly Adventures 2 (US)
+			s_foregroundTitleCompatibility = TitleCompatibility::PacManAndTheGhostlyAdventures2;
+			break;
+		case 0x000500001014E100: // Adventure Time: Explore the Dungeon Because I Don't Know! (EU)
+		case 0x0005000010144000: // Adventure Time: Explore the Dungeon Because I Don't Know! (US)
+			s_foregroundTitleCompatibility = TitleCompatibility::AdventureTimeExploreTheDungeon;
+			break;
+		case 0x0005000010129200: // DuckTales Remastered (EU)
+		case 0x0005000010129000: // DuckTales Remastered (US)
+			s_foregroundTitleCompatibility = TitleCompatibility::DuckTalesRemastered;
+			break;
+		default:
+			break;
+		}
+	}
 
 	PREPARE_STATUS_CODE LoadAndMountForegroundTitle(TitleId titleId)
 	{
@@ -744,6 +838,7 @@ namespace CafeSystem
 		else
 			cemuLog_log(LogType::Force, "DLC: Not present");
 		sForegroundTitleId = titleId;
+		IdentifyTitle(titleId);
 		return PREPARE_STATUS_CODE::SUCCESS;
 	}
 
@@ -819,8 +914,10 @@ namespace CafeSystem
 
 	PREPARE_STATUS_CODE PrepareForegroundTitle(TitleId titleId)
 	{
+		s_foregroundTitleCompatibility = TitleCompatibility::Default;
 		CafeTitleList::WaitForMandatoryScan();
 		sLaunchModeIsStandalone = false;
+		s_foregroundReturnStatus = std::nullopt;
         _pathToExecutable.clear();
 		TitleIdParser tip(titleId);
 		if (tip.GetType() == TitleIdParser::TITLE_TYPE::AOC || tip.GetType() == TitleIdParser::TITLE_TYPE::BASE_TITLE_UPDATE)
@@ -839,11 +936,13 @@ namespace CafeSystem
 		if (r != PREPARE_STATUS_CODE::SUCCESS)
 			return r;
 		InitVirtualMlcStorage();
+		MountExtras();
 		return PREPARE_STATUS_CODE::SUCCESS;
 	}
 
 	PREPARE_STATUS_CODE PrepareForegroundTitleFromStandaloneRPX(const fs::path& path)
 	{
+		s_foregroundTitleCompatibility = TitleCompatibility::Default;
 		sLaunchModeIsStandalone = true;
 		cemuLog_log(LogType::Force, "Launching executable in standalone mode due to incorrect layout or missing meta files");
 		fs::path executablePath = path;
@@ -882,6 +981,7 @@ namespace CafeSystem
         // load executable
         PrepareExecutable();
 		InitVirtualMlcStorage();
+		MountExtras();
 		return PREPARE_STATUS_CODE::SUCCESS;
 	}
 
@@ -942,6 +1042,11 @@ namespace CafeSystem
 		return sForegroundTitleId;
 	}
 
+	TitleCompatibility GetForegroundTitleCompatibility()
+	{
+		return s_foregroundTitleCompatibility;
+	}
+
 	uint16 GetForegroundTitleVersion()
 	{
 		if (sLaunchModeIsStandalone)
@@ -985,6 +1090,9 @@ namespace CafeSystem
 
 	std::string GetForegroundTitleArgStr()
 	{
+		auto optional_arguments = LaunchSettings::CosArgstr();
+		if (optional_arguments.has_value())
+			return *optional_arguments;
 		if (sLaunchModeIsStandalone)
 			return "";
 		auto& update = sGameInfo_ForegroundTitle.GetUpdate();
@@ -997,19 +1105,30 @@ namespace CafeSystem
 	{
 		if (sLaunchModeIsStandalone)
 			return CosCapabilityBits::All;
+
+		CosCapabilityBits resultMask = static_cast<CosCapabilityBits>(0);
+		for (const auto& pack : GraphicPack2::GetActiveGraphicPacks())
+		{
+			for (const auto& permissionOverrides : pack->GetPermissionOverrides()) 
+			{
+				if (permissionOverrides.first == group)
+					resultMask |= static_cast<CosCapabilityBits>(permissionOverrides.second);
+			}
+		}
+
 		auto& update = sGameInfo_ForegroundTitle.GetUpdate();
 		if (update.IsValid())
 		{
 			ParsedCosXml* cosXml = update.GetCosInfo();
 			if (cosXml)
-				return cosXml->GetCapabilityBits(group);
+				return cosXml->GetCapabilityBits(group) | resultMask;
 		}
 		auto& base = sGameInfo_ForegroundTitle.GetBase();
 		if(base.IsValid())
 		{
 			ParsedCosXml* cosXml = base.GetCosInfo();
 			if (cosXml)
-				return cosXml->GetCapabilityBits(group);
+				return cosXml->GetCapabilityBits(group) | resultMask;
 		}
 		return CosCapabilityBits::All;
 	}
@@ -1058,25 +1177,29 @@ namespace CafeSystem
 	{
 		if(!sSystemRunning)
 			return;
-        coreinit::OSSchedulerEnd();
-        Latte_Stop();
-        // reset Cafe OS userspace modules
-        snd_core::reset();
-        coreinit::OSAlarm_Shutdown();
-        GX2::_GX2DriverReset();
-        nn::save::ResetToDefaultState();
-        coreinit::__OSDeleteAllActivePPCThreads();
-        RPLLoader_UnloadAll();
+		coreinit::OSSchedulerEnd();
+		Latte_Stop();
+		coreinit::IPCCloseAllHandles();
+		// reset Cafe OS userspace modules
+		snd_core::reset();
+		coreinit::OSAlarm_Shutdown();
+		GX2::_GX2DriverReset();
+		nn::save::ResetToDefaultState();
+		coreinit::__OSDeleteAllActivePPCThreads();
+		RPLLoader_UnloadAll();
 		for(auto it = s_iosuModules.rbegin(); it != s_iosuModules.rend(); ++it)
 			(*it)->TitleStop();
-        // reset Cemu subsystems
-        PPCRecompiler_Shutdown();
-        GraphicPack2::Reset();
-        UnmountCurrentTitle();
-        MlcStorageUnmountAllTitles();
-        UnmountBaseDirectories();
-        DestroyMemorySpace();
+		// reset Cemu subsystems
+		PPCRecompiler_Shutdown();
+		GraphicPack2::Reset();
+		UnmountCurrentTitle();
+		UnmountExtras();
+		MlcStorageUnmountAllTitles();
+		UnmountBaseDirectories();
+		DestroyMemorySpace();
+		LaunchSettings::ClearCosArgstr();
 		sSystemRunning = false;
+		s_foregroundTitleCompatibility = TitleCompatibility::Default;
 	}
 
 	/* Virtual mlc storage */
@@ -1177,4 +1300,56 @@ namespace CafeSystem
 		s_implementation->CafeRecreateCanvas();
 	}
 
+	void NotifyPPCProcessExit(sint32 status)
+	{
+		s_foregroundReturnStatus = status;
+		s_implementation->CafePPCProcessExit();
+	}
+
+	std::optional<sint32> GetForegroundTitleReturnStatus()
+	{
+		return s_foregroundReturnStatus;
+	}
+
+
+	void DumpCurrentRPX()
+	{
+		if (!IsTitleRunning() || _pathToExecutable.empty())
+			return;
+		const fs::path dumpDirectory = ActiveSettings::GetUserDataPath("dump/rpx/{:016x}", GetForegroundTitleId());
+		std::error_code ec;
+		fs::create_directories(dumpDirectory, ec);
+		if (ec)
+		{
+			cemuLog_log(LogType::Force, "Failed to create RPX dump directory \"{}\": {}", _pathToUtf8(dumpDirectory), ec.message());
+			return;
+		}
+		auto dumpFile = [&dumpDirectory](const std::string& sourcePath)
+		{
+			auto fileData = fsc_extractFile(sourcePath.c_str());
+			if (!fileData)
+				return;
+			FileStream* fs = FileStream::createFile2(dumpDirectory / _utf8ToPath(sourcePath).filename());
+			if (!fs)
+				return;
+			fs->writeData(fileData->data(), (sint32)fileData->size());
+			delete fs;
+		};
+		// dump RPX
+		dumpFile(_pathToExecutable);
+		// dump RPLs
+		const std::string codeDirectory = _pathToExecutable.substr(0, _pathToExecutable.find_last_of('/') + 1);
+		sint32 fscStatus;
+		FSCVirtualFile* dirIterator = fsc_openDirIterator(codeDirectory.c_str(), &fscStatus);
+		if (dirIterator)
+		{
+			FSCDirEntry dirEntry;
+			while (fsc_nextDir(dirIterator, &dirEntry))
+			{
+				if (dirEntry.isFile && boost::iends_with(dirEntry.path, ".rpl"))
+					dumpFile(codeDirectory + dirEntry.path);
+			}
+			fsc_close(dirIterator);
+		}
+	}
 }

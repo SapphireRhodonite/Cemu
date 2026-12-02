@@ -1,6 +1,7 @@
 #include "Cafe/OS/libs/snd_core/ax.h"
 #include "Cafe/OS/libs/snd_core/ax_internal.h"
 #include "Cafe/HW/Espresso/PPCState.h"
+#include "Common/CafeStaticVar.h"
 
 namespace snd_core
 {
@@ -19,6 +20,9 @@ namespace snd_core
 
 	MPTR __AXAuxTVCallbackFunc[AX_AUX_BUS_COUNT];
 	MPTR __AXAuxTVCallbackUserParam[AX_AUX_BUS_COUNT];
+
+	MPTR __AXAuxRMTCallbackFunc[AX_AUX_BUS_COUNT * 4]; // 4 Wii Remotes
+	MPTR __AXAuxRMTCallbackUserParam[AX_AUX_BUS_COUNT * 4];
 
 	struct AUXTVBuffer
 	{
@@ -56,8 +60,8 @@ namespace snd_core
 		}
 	};
 
-	SysAllocator<AUXTVBuffer>			__AXAuxTVBuffer;
-	SysAllocator<AUXDRCBuffer, 2>		__AXAuxDRCBuffer;
+	CafeStaticVar<AUXTVBuffer> __AXAuxTVBuffer{g_sndStaticData};
+	CafeStaticVar<AUXDRCBuffer, 2> __AXAuxDRCBuffer{g_sndStaticData};
 
 	uint32 __AXCurrentAuxInputFrameIndex = 0;
 
@@ -132,6 +136,10 @@ namespace snd_core
 		memset(__AXAuxDRCCallbackUserParam, 0, sizeof(__AXAuxDRCCallbackUserParam));
 		memset(__AXOldAuxDRCCallbackFunc, 0, sizeof(__AXOldAuxDRCCallbackFunc));
 		memset(__AXOldAuxDRCCallbackUserParam, 0, sizeof(__AXOldAuxDRCCallbackUserParam));
+
+		memset(__AXAuxRMTCallbackFunc, 0, sizeof(__AXAuxRMTCallbackFunc));
+		memset(__AXAuxRMTCallbackUserParam, 0, sizeof(__AXAuxRMTCallbackUserParam));
+
 		// init aux return volume
 		__AXTVAuxReturnVolume[0] = 0x8000;
 		__AXTVAuxReturnVolume[1] = 0x8000;
@@ -152,12 +160,13 @@ namespace snd_core
 		}
 		else if (device == AX_DEV_DRC)
 		{
-			__AXAuxDRCCallbackFunc[auxBusIndex + deviceIndex * 3] = funcMPTR;
-			__AXAuxDRCCallbackUserParam[auxBusIndex + deviceIndex * 3] = userParam;
+			__AXAuxDRCCallbackFunc[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT] = funcMPTR;
+			__AXAuxDRCCallbackUserParam[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT] = userParam;
 		}
 		else if (device == AX_DEV_RMT)
 		{
-			cemu_assert_debug(false);
+			__AXAuxRMTCallbackFunc[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT] = funcMPTR;
+			__AXAuxRMTCallbackUserParam[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT] = userParam;
 		}
 		return 0;
 	}
@@ -176,20 +185,19 @@ namespace snd_core
 		}
 		else if (device == AX_DEV_DRC)
 		{
-			*funcPtrOut = __AXAuxDRCCallbackFunc[auxBusIndex + deviceIndex * 3];
-			*contextPtrOut = __AXAuxDRCCallbackUserParam[auxBusIndex + deviceIndex * 3];
+			*funcPtrOut = __AXAuxDRCCallbackFunc[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT];
+			*contextPtrOut = __AXAuxDRCCallbackUserParam[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT];
 		}
 		else if (device == AX_DEV_RMT)
 		{
-			cemu_assert_debug(false);
-			*funcPtrOut = MPTR_NULL;
-			*contextPtrOut = MPTR_NULL;
+			*funcPtrOut = __AXAuxRMTCallbackFunc[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT];
+			*contextPtrOut = __AXAuxRMTCallbackUserParam[auxBusIndex + deviceIndex * AX_AUX_BUS_COUNT];
 		}
 		return 0;
 	}
 
-	SysAllocator<MEMPTR<sint32be>, 6> __AXAuxCB_dataPtrs;
-	SysAllocator<AXAUXCBCHANNELINFO> __AXAuxCB_auxCBStruct;
+	CafeStaticVar<MEMPTR<sint32be>, 6> __AXAuxCB_dataPtrs{g_sndStaticData};
+	CafeStaticVar<AXAUXCBCHANNELINFO> __AXAuxCB_auxCBStruct{g_sndStaticData};
 
 	void AXAux_Process()
 	{

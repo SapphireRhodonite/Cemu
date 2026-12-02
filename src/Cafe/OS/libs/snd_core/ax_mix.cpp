@@ -1,14 +1,15 @@
 #include "Cafe/OS/libs/snd_core/ax.h"
 #include "Cafe/OS/libs/snd_core/ax_internal.h"
 #include "Cafe/HW/MMU/MMU.h"
+#include "Cafe/OS/libs/coreinit/coreinit_Memory.h"
 #include "config/ActiveSettings.h"
+#include "Common/CafeStaticVar.h"
 
 void mic_updateOnAXFrame();
 
 namespace snd_core
 {
 	uint32 __AXDefaultMixerSelect = AX_MIXER_SELECT_BOTH;
-
 	uint16 __AXTVAuxReturnVolume[AX_AUX_BUS_COUNT];
 
 	void AXSetDefaultMixerSelect(uint32 mixerSelect)
@@ -31,14 +32,79 @@ namespace snd_core
 		// todo
 	}
 
+	sint32 AXDecodeAdpcmData(uint8* input, AXDSPADPCM* info, sint32 sampleCount, sint16be* output)
+	{
+		if (!input || !info || !output || sampleCount <= 0)
+			return 0;
+
+		sint32 numSamples = (sint32)(info->numSamples.value());
+		uint32 loopOffset = info->loopOffset;
+		uint32 endOffset = info->endOffset;
+		uint32 nibbleOffset = info->currentOffset;
+		uint16 loopFlag = info->isLooped;
+		if (numSamples <= 0 || loopFlag > 1 || info->format != AX_FORMAT_ADPCM || loopOffset > endOffset || nibbleOffset > endOffset)
+		{
+			cemuLog_log(LogType::APIErrors, "AXDecodeAdpcmData: ADPCM struct contains invalid parameter");
+			return 0;
+		}
+
+		const uint32 samplesPerFrame = 14;
+		uint32 tailSamples = numSamples % samplesPerFrame;
+		uint32 nibbleCount = numSamples / samplesPerFrame * 16 + (tailSamples ? tailSamples + 2 : 0);
+		if (info->numAdpcmNibbles != nibbleCount)
+		{
+			cemuLog_log(LogType::APIErrors, "AXDecodeAdpcmData: Expected {} ADPCM nibbles for {} samples, got {}", nibbleCount, numSamples, info->numAdpcmNibbles.value());
+			return 0;
+		}
+
+		uint16 predictorScale = info->scale;
+		sint32 history1 = info->yn1.value();
+		sint32 history2 = info->yn2.value();
+		sint32 samplesWritten = 0;
+		while (samplesWritten < sampleCount && nibbleOffset < nibbleCount)
+		{
+			if (nibbleOffset % 16 == 0)
+			{
+				predictorScale = input[nibbleOffset / 2];
+				nibbleOffset += 2;
+			}
+
+			uint32 predictor = predictorScale >> 4;
+			sint32 coef1 = info->coef[predictor * 2];
+			sint32 coef2 = info->coef[predictor * 2 + 1];
+			sint32 scale = (sint16)(1 << (predictorScale & 0xF));
+			uint8 sampleByte = input[nibbleOffset / 2];
+			sint32 nibble = (nibbleOffset & 1) ? (sampleByte << 4) : (sampleByte & 0xF0);
+			sint32 residual = ((sint8)nibble) >> 4;
+
+			sint64 acc = static_cast<sint64>(coef1) * history1 + coef2 * history2 + residual * scale * 2048;
+			sint32 sample = ((static_cast<sint32>(acc) >> 10) + 1) >> 1;
+			history2 = history1;
+			history1 = std::clamp<sint32>(sample, -32768, 32767);
+			output[samplesWritten] = (sint16)history1;
+			samplesWritten++;
+			nibbleOffset++;
+			if (nibbleOffset > endOffset)
+			{
+				if (loopFlag == 0)
+					break;
+				nibbleOffset = loopOffset;
+				predictorScale = info->loopScale;
+				history1 = info->loopYn1.value();
+				history2 = info->loopYn2.value();
+			}
+		}
+		return samplesWritten;
+	}
+
 #define handleAdpcmDecodeLoop() \
 	if (internalShadowCopy->internalOffsets.loopFlag != 0) \
 	{	\
 		scale = _swapEndianU16(internalShadowCopy->adpcmLoop.loopScale); \
 		delta = 1 << (scale & 0xF); \
 		coefIndex = (scale >> 4) & 7; \
-		coefA = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]); \
-		coefB = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]); \
+		coefA = (sint32)(sint16)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]; \
+		coefB = (sint32)(sint16)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]; \
 		playbackNibbleOffset = vpbLoopOffset; \
 	} \
 	else \
@@ -84,8 +150,8 @@ namespace snd_core
 		sint32 delta = 1 << (scale & 0xF);
 		sint32 coefIndex = (scale >> 4) & 7;
 
-		sint32 coefA = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]);
-		sint32 coefB = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]);
+		sint32 coefA = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0];
+		sint32 coefB = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1];
 
 		sint32 hist0 = (sint32)_swapEndianS16(internalShadowCopy->adpcmData.yn1);
 		sint32 hist1 = (sint32)_swapEndianS16(internalShadowCopy->adpcmData.yn2);
@@ -133,8 +199,8 @@ namespace snd_core
 				scale = (uint8)sampleInputData[0];
 				delta = 1 << (scale & 0xF);
 				coefIndex = (scale >> 4) & 7;
-				coefA = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]);
-				coefB = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]);
+				coefA = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0];
+				coefB = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1];
 				playbackNibbleOffset += 2;
 				// decode samples
 				sampleInputData++;
@@ -186,8 +252,8 @@ namespace snd_core
 				scale = sampleBase[(sint32)playbackNibbleOffset >> 1];
 				delta = 1 << (scale & 0xF);
 				coefIndex = (scale >> 4) & 7;
-				coefA = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]);
-				coefB = (sint32)(sint16)_swapEndianU16(internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]);
+				coefA = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0];
+				coefB = (sint32)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1];
 				playbackNibbleOffset += 2;
 			}
 			sint8 nibble = (sint8)sampleBase[(sint32)playbackNibbleOffset >> 1];
@@ -226,7 +292,6 @@ namespace snd_core
 
 		uint32 newInternalCurrentOffset = internalCurrentOffset + (playbackNibbleOffset - playbackNibbleOffsetStart);
 		*(uint32*)&internalShadowCopy->internalOffsets.currentOffsetPtrHigh = _swapEndianU32(newInternalCurrentOffset);
-
 	}
 
 	void AX_DecodeSamplesADPCM_NoSrc(AXVPBInternal_t* internalShadowCopy, float* output, sint32 sampleCount)
@@ -459,8 +524,6 @@ namespace snd_core
 		uint16* endOffsetAddr = (uint16*)(memory_base + ((endOffsetPtr * 2) | (ptrHighExtension << 29)));
 		uint16* currentOffsetAddr = (uint16*)(memory_base + ((currentOffsetPtr * 2) | (ptrHighExtension << 29)));
 
-		uint16* loopOffsetAddrDebug = (uint16*)(memory_base + ((loopOffsetPtr * 2) | (ptrHighExtension << 29)));
-
 		sint16 historySamples[4];
 		historySamples[0] = _swapEndianS16(internalShadowCopy->src.historySamples[0]);
 		historySamples[1] = _swapEndianS16(internalShadowCopy->src.historySamples[1]);
@@ -469,17 +532,19 @@ namespace snd_core
 
 		sint32 historyIndex = 0;
 
+		sint32 s = 0;
 		for (sint32 i = 0; i < sampleCount; i++)
 		{
 			currentFracPos += ratio;
 			while (currentFracPos >= 0x10000)
 			{
 				// read next sample
+				sint32 prevIndex = historyIndex;
 				historyIndex = (historyIndex + 1) & 3;
 				if (internalShadowCopy->playbackState)
 				{
-					sint32 s = _swapEndianS16(*currentOffsetAddr);
-					historySamples[historyIndex] = s;
+					s = _swapEndianS16(*currentOffsetAddr);
+					historySamples[prevIndex] = s;
 					if (currentOffsetAddr == endOffsetAddr)
 					{
 						if (internalShadowCopy->internalOffsets.loopFlag)
@@ -500,16 +565,16 @@ namespace snd_core
 				}
 				else
 				{
-					// voice not playing -> sample is silent
-					historySamples[historyIndex] = 0;
+					// voice not playing -> repeat previous sample
+					historySamples[prevIndex] = s;
 				}
 				currentFracPos -= 0x10000;
 			}
 			// interpolate sample
-			sint32 previousSample = historySamples[(historyIndex + 3) & 3];
-			sint32 nextSample = historySamples[historyIndex];
+			sint32 curSample = historySamples[historyIndex];
+			sint32 nextSample = historySamples[(historyIndex + 1) & 3];
 
-			sint32 p0 = (sint32)previousSample * (sint32)(0x10000 - currentFracPos);
+			sint32 p0 = (sint32)curSample * (sint32)(0x10000 - currentFracPos);
 			sint32 p1 = (sint32)nextSample * (sint32)(currentFracPos);
 			p0 >>= 7;
 			p1 >>= 7;
@@ -631,9 +696,9 @@ namespace snd_core
 		}
 	}
 
-	sint32 AXVoiceMix_MergeInto(float* inputSamples, float* outputSamples, sint32 sampleCount, AXCHMIX_DEPR* mix, sint16 deltaI)
+	sint32 AXVoiceMix_MergeInto(float* inputSamples, float* outputSamples, sint32 sampleCount, AXCHMIX2* mix, sint16 deltaI)
 	{
-		float vol = (float)_swapEndianU16(mix->vol) / (float)0x8000;
+		float vol = (float)mix->vol / (float)0x8000;
 		if (deltaI != 0)
 		{
 			float delta = (float)deltaI / (float)0x8000;
@@ -652,14 +717,14 @@ namespace snd_core
 			}
 		}
 		uint16 volI = (uint16)(vol * 32768.0f);
-		mix->vol = _swapEndianU16(volI);
+		mix->vol = volI;
 		return volI;
 	}
 
 	float __AXMixBufferTV[AX_SAMPLES_MAX * AX_TV_CHANNEL_COUNT * AX_BUS_COUNT];
 	float __AXMixBufferDRC[2 * AX_SAMPLES_MAX * AX_DRC_CHANNEL_COUNT * AX_BUS_COUNT];
 
-	void AXVoiceMix_ApplyADSR(AXVPBInternal_t* internalShadowCopy, float* sampleData, sint32 sampleCount)
+	void AXVoiceMix_ApplyADSR_NoClamp(AXVPBInternal_t* internalShadowCopy, float* sampleData, sint32 sampleCount)
 	{
 		uint16 volume = internalShadowCopy->veVolume;
 		sint16 volumeDelta = (sint16)internalShadowCopy->veDelta;
@@ -669,23 +734,73 @@ namespace snd_core
 		if (volumeDelta == 0)
 		{
 			// without delta
-			for (sint32 i = 0; i < sampleCount; i++)
-				sampleData[i] *= volumeScaler;
+			for (sint32 i = 0; i < sampleCount; i += 4)
+			{
+				sampleData[i+0] *= volumeScaler;
+				sampleData[i+1] *= volumeScaler;
+				sampleData[i+2] *= volumeScaler;
+				sampleData[i+3] *= volumeScaler;
+			}
 			return;
 		}
 		// with delta
-		double volumeScalerDelta = (double)volumeDelta / 32768.0;
-		volumeScalerDelta = volumeScalerDelta + volumeScalerDelta;
+		float volumeScalerDelta = volumeDelta / 32768.0f;
 		for (sint32 i = 0; i < sampleCount; i++)
 		{
 			volumeScaler += (float)volumeScalerDelta;
 			sampleData[i] *= volumeScaler;
 		}
-		if (volumeDelta != 0)
+		internalShadowCopy->veVolume = (uint16)((sint32)internalShadowCopy->veVolume + volumeDelta * sampleCount);
+	}
+
+	FORCE_INLINE float ClampADSRSample(float x)
+	{
+		if (x > 8388352.0f)
+			return 8388352.0f;
+		if (x < -8388608.0f)
+			return -8388608.0f;
+		return x;
+	}
+
+	void AXVoiceMix_ApplyADSR_Sndcore2(AXVPBInternal_t* internalShadowCopy, float* sampleData, sint32 sampleCount)
+	{
+		// sndcore2 clamps samples to -8388608,8388352 range (16bit signed range << 8)
+		uint16 volume = internalShadowCopy->veVolume;
+		sint16 volumeDelta = (sint16)internalShadowCopy->veDelta;
+		uint16 finalVolume =  (uint16)((sint32)volume + volumeDelta * sampleCount);
+		if (volume == 0x8000 && volumeDelta == 0)
+			return;
+		if (volume <= 0x8000 && finalVolume <= 0x8000) // if volume scaler doesn't exceed 1.0 then we don't need to clamp. We assume that volume never wraps around
+			return AXVoiceMix_ApplyADSR_NoClamp(internalShadowCopy, sampleData, sampleCount);
+		float volumeScaler = (float)volume / 32768.0f;
+		if (volumeDelta == 0)
 		{
-			volume = (uint16)(volumeScaler * 32768.0);
-			internalShadowCopy->veVolume = volume;
+			// without delta
+			for (sint32 i = 0; i < sampleCount; i += 4)
+			{
+				sampleData[i+0] = ClampADSRSample(sampleData[i+0] * volumeScaler);
+				sampleData[i+1] = ClampADSRSample(sampleData[i+1] * volumeScaler);
+				sampleData[i+2] = ClampADSRSample(sampleData[i+2] * volumeScaler);
+				sampleData[i+3] = ClampADSRSample(sampleData[i+3] * volumeScaler);
+			}
+			return;
 		}
+		// with delta
+		float volumeScalerDelta = volumeDelta / 32768.0f;
+		for (sint32 i = 0; i < sampleCount; i++)
+		{
+			volumeScaler += volumeScalerDelta;
+			sampleData[i] = ClampADSRSample(sampleData[i] * volumeScaler);
+		}
+		internalShadowCopy->veVolume = finalVolume;
+	}
+
+	void AXVoiceMix_ApplyADSR(AXVPBInternal_t* internalShadowCopy, float* sampleData, sint32 sampleCount)
+	{
+		if (sndGeneric.isSoundCore2)
+			AXVoiceMix_ApplyADSR_Sndcore2(internalShadowCopy, sampleData, sampleCount);
+		else
+			AXVoiceMix_ApplyADSR_NoClamp(internalShadowCopy, sampleData, sampleCount);
 	}
 
 	void AXVoiceMix_ApplyBiquad(AXVPBInternal_t* internalShadowCopy, float* sampleData, sint32 sampleCount)
@@ -770,15 +885,15 @@ namespace snd_core
 		{
 			for (sint32 channel = 0; channel < 6; channel++)
 			{
-				uint32 channelMixMask = (_swapEndianU16(internalShadowCopy->deviceMixMaskTV[busIndex]) >> (channel * 2)) & 3;
+				uint32 channelMixMask = (internalShadowCopy->deviceMixMaskTV[busIndex] >> (channel * 2)) & 3;
 				if (channelMixMask == 0)
 				{
 					internalShadowCopy->reserved1E8[busIndex*AX_TV_CHANNEL_COUNT + channel] = 0;
 					continue;
 				}
-				AXCHMIX_DEPR* mix = internalShadowCopy->deviceMixTV + channel * 4 + busIndex;
+				AXCHMIX2* mix = internalShadowCopy->deviceMixTV + channel * 4 + busIndex;
 				float* output = __AXMixBufferTV + (busIndex * 6 + channel) * samplesPerFrame;
-				AXVoiceMix_MergeInto(sampleData, output, sampleCount, mix, _swapEndianS16(mix->delta));
+				AXVoiceMix_MergeInto(sampleData, output, sampleCount, mix, mix->delta);
 				internalShadowCopy->reserved1E8[busIndex*AX_TV_CHANNEL_COUNT + channel] = mix->vol;
 			}
 		}
@@ -787,16 +902,16 @@ namespace snd_core
 		{
 			for (sint32 channel = 0; channel < AX_DRC_CHANNEL_COUNT; channel++)
 			{
-				uint32 channelMixMask = (_swapEndianU16(internalShadowCopy->deviceMixMaskDRC[busIndex]) >> (channel * 2)) & 3;
+				uint32 channelMixMask = (internalShadowCopy->deviceMixMaskDRC[busIndex] >> (channel * 2)) & 3;
 
 				if (channelMixMask == 0)
 				{
 					//internalShadowCopy->reserved1E8[busIndex*AX_DRC_CHANNEL_COUNT + channel] = 0;
 					continue;
 				}
-				AXCHMIX_DEPR* mix = internalShadowCopy->deviceMixDRC + channel * 4 + busIndex;
+				AXCHMIX2* mix = internalShadowCopy->deviceMixDRC + channel * 4 + busIndex;
 				float* output = __AXMixBufferDRC + (busIndex * AX_DRC_CHANNEL_COUNT + channel) * samplesPerFrame;
-				AXVoiceMix_MergeInto(sampleData, output, sampleCount, mix, _swapEndianS16(mix->delta));
+				AXVoiceMix_MergeInto(sampleData, output, sampleCount, mix, mix->delta);
 			}
 		}
 
@@ -921,10 +1036,8 @@ namespace snd_core
 		sint32* output = __AXTVOutputBuffer.GetPtr();
 		cemu_assert_debug(masterVolume == 0x8000); // todo -> Calculate delta between old master volume and new volume
 		sint16 delta = 0;
-		uint16 volVar;
 		for (uint16 c = 0; c < AX_TV_CHANNEL_COUNT; c++)
 		{
-			volVar = _swapEndianU16(masterVolume);
 			AXMix_MergeBusSamples(input, output, sampleCount, masterVolume, delta);
 			output += sampleCount;
 			input += sampleCount;

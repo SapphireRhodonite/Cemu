@@ -175,7 +175,7 @@ void* ATTR_MS_ABI PPCRecompiler_virtualHLE(PPCInterpreter_t* hCPU, uint32 hleFun
 
 bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, ppcImlGenContext_t* ppcImlGenContext, x64GenContext_t* x64GenContext, IMLInstruction* imlInstruction)
 {
-	if (imlInstruction->operation == PPCREC_IML_MACRO_B_TO_REG)
+	if (imlInstruction->operation == IMLOperation::MACRO_B_TO_REG)
 	{
 		//x64Gen_int3(x64GenContext);
 		uint32 branchDstReg = _reg32(imlInstruction->op_macro.paramReg);
@@ -190,7 +190,7 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, 
 		x64Gen_writeU32(x64GenContext, (uint32)offsetof(PPCRecompilerInstanceData_t, ppcRecompilerDirectJumpTable));
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_BL )
+	else if( imlInstruction->operation == IMLOperation::MACRO_BL )
 	{
 		// MOV DWORD [SPR_LinkRegister], newLR
 		uint32 newLR = imlInstruction->op_macro.param + 4;
@@ -218,7 +218,7 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, 
 		}
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_B_FAR )
+	else if( imlInstruction->operation == IMLOperation::MACRO_B_FAR )
 	{
 		// remember new instruction pointer in RDX
 		uint32 newIP = imlInstruction->op_macro.param2;
@@ -243,7 +243,7 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, 
 		}
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_LEAVE )
+	else if( imlInstruction->operation == IMLOperation::MACRO_LEAVE )
 	{
 		uint32 currentInstructionAddress = imlInstruction->op_macro.param;
 		// remember PC value in REG_EDX
@@ -258,19 +258,19 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, 
 		x64Gen_writeU32(x64GenContext, (uint32)lookupOffset);
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_DEBUGBREAK )
+	else if( imlInstruction->operation == IMLOperation::MACRO_DEBUGBREAK )
 	{
 		x64Gen_mov_reg64Low32_imm32(x64GenContext, REG_RESV_TEMP, imlInstruction->op_macro.param2);
 		x64Gen_int3(x64GenContext);
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_COUNT_CYCLES )
+	else if( imlInstruction->operation == IMLOperation::MACRO_COUNT_CYCLES )
 	{
 		uint32 cycleCount = imlInstruction->op_macro.param;
 		x64Gen_sub_mem32reg64_imm32(x64GenContext, REG_RESV_HCPU, offsetof(PPCInterpreter_t, remainingCycles), cycleCount);
 		return true;
 	}
-	else if( imlInstruction->operation == PPCREC_IML_MACRO_HLE )
+	else if( imlInstruction->operation == IMLOperation::MACRO_HLE )
 	{
 		uint32 ppcAddress = imlInstruction->op_macro.param;
 		uint32 funcId = imlInstruction->op_macro.param2;
@@ -321,7 +321,7 @@ bool PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction_t* PPCRecFunction, 
 	}
 	else
 	{
-		debug_printf("Unknown recompiler macro operation %d\n", imlInstruction->operation);
+		debug_printf("Unknown recompiler macro operation %d\n", static_cast<sint32>(imlInstruction->operation));
 		assert_dbg();
 	}
 	return false;
@@ -546,41 +546,41 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r(PPCRecFunction_t* PPCRecFunction, pp
 	auto regR = _reg32(imlInstruction->op_r_r.regR);
 	auto regA = _reg32(imlInstruction->op_r_r.regA);
 
-	if (imlInstruction->operation == PPCREC_IML_OP_ASSIGN)
+	if (imlInstruction->operation == IMLOperation::OP_ASSIGN)
 	{
 		// registerResult = registerA
 		if (regR != regA)
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_ENDIAN_SWAP)
+	else if (imlInstruction->operation == IMLOperation::OP_ENDIAN_SWAP)
 	{
 		if (regA != regR)
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA); // if movbe is available we can move and swap in a single instruction?
 		x64Gen_bswap_reg64Lower32bit(x64GenContext, regR);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_ASSIGN_S8_TO_S32 )
+	else if( imlInstruction->operation == IMLOperation::OP_ASSIGN_S8_TO_S32 )
 	{
 		x64Gen_movSignExtend_reg64Low32_reg64Low8(x64GenContext, regR, regA);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_ASSIGN_S16_TO_S32)
+	else if (imlInstruction->operation == IMLOperation::OP_ASSIGN_S16_TO_S32)
 	{
 		x64Gen_movSignExtend_reg64Low32_reg64Low16(x64GenContext, regR, reg32ToReg16(regA));
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_NOT )
+	else if( imlInstruction->operation == IMLOperation::OP_NOT )
 	{
 		// copy register content if different registers
 		if( regR != regA )
 			x64Gen_mov_reg64_reg64(x64GenContext, regR, regA);
 		x64Gen_not_reg64Low32(x64GenContext, regR);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_NEG)
+	else if (imlInstruction->operation == IMLOperation::OP_NEG)
 	{
 		// copy register content if different registers
 		if (regR != regA)
 			x64Gen_mov_reg64_reg64(x64GenContext, regR, regA);
 		x64Gen_neg_reg64Low32(x64GenContext, regR);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_CNTLZW )
+	else if( imlInstruction->operation == IMLOperation::OP_CNTLZW )
 	{
 		// count leading zeros
 		// LZCNT instruction (part of SSE4, CPUID.80000001H:ECX.ABM[Bit 5])
@@ -603,13 +603,13 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r(PPCRecFunction_t* PPCRecFunction, pp
 			PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpInstructionOffset2, x64GenContext->emitter->GetWriteIndex());
 		}
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_X86_CMP)
+	else if( imlInstruction->operation == IMLOperation::OP_X86_CMP)
 	{
 		x64GenContext->emitter->CMP_dd(regR, regA);
 	}
 	else
 	{
-		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_r(): Unsupported operation 0x%x\n", imlInstruction->operation);
+		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_r(): Unsupported operation 0x%x\n", static_cast<uint32>(imlInstruction->operation));
 		return false;
 	}
 	return true;
@@ -619,23 +619,23 @@ bool PPCRecompilerX64Gen_imlInstruction_r_s32(PPCRecFunction_t* PPCRecFunction, 
 {
 	auto regR = _reg32(imlInstruction->op_r_immS32.regR);
 
-	if( imlInstruction->operation == PPCREC_IML_OP_ASSIGN )
+	if( imlInstruction->operation == IMLOperation::OP_ASSIGN )
 	{
 		x64Gen_mov_reg64Low32_imm32(x64GenContext, regR, (uint32)imlInstruction->op_r_immS32.immS32);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_LEFT_ROTATE )
+	else if( imlInstruction->operation == IMLOperation::OP_LEFT_ROTATE )
 	{
 		cemu_assert_debug((imlInstruction->op_r_immS32.immS32 & 0x80) == 0);
 		x64Gen_rol_reg64Low32_imm8(x64GenContext, regR, (uint8)imlInstruction->op_r_immS32.immS32);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_X86_CMP)
+	else if( imlInstruction->operation == IMLOperation::OP_X86_CMP)
 	{
 		sint32 imm = imlInstruction->op_r_immS32.immS32;
 		x64GenContext->emitter->CMP_di32(regR, imm);
 	}
 	else
 	{
-		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_s32(): Unsupported operation 0x%x\n", imlInstruction->operation);
+		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_s32(): Unsupported operation 0x%x\n", static_cast<uint32>(imlInstruction->operation));
 		return false;
 	}
 	return true;
@@ -647,7 +647,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 	auto rRegOperand1 = _reg32(imlInstruction->op_r_r_r.regA);
 	auto rRegOperand2 = _reg32(imlInstruction->op_r_r_r.regB);
 
-	if (imlInstruction->operation == PPCREC_IML_OP_ADD)
+	if (imlInstruction->operation == IMLOperation::OP_ADD)
 	{
 		// registerResult = registerOperand1 + registerOperand2
 		if( (rRegResult == rRegOperand1) || (rRegResult == rRegOperand2) )
@@ -665,7 +665,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_add_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
 		}
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_SUB )
+	else if( imlInstruction->operation == IMLOperation::OP_SUB )
 	{
 		if( rRegOperand1 == rRegOperand2 )
 		{
@@ -689,7 +689,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_sub_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
 		}
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_OR || imlInstruction->operation == PPCREC_IML_OP_AND || imlInstruction->operation == PPCREC_IML_OP_XOR)
+	else if (imlInstruction->operation == IMLOperation::OP_OR || imlInstruction->operation == IMLOperation::OP_AND || imlInstruction->operation == IMLOperation::OP_XOR)
 	{
 		if (rRegResult == rRegOperand2)
 			std::swap(rRegOperand1, rRegOperand2);
@@ -697,14 +697,14 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 		if (rRegResult != rRegOperand1)
 			x64Gen_mov_reg64_reg64(x64GenContext, rRegResult, rRegOperand1);
 
-		if (imlInstruction->operation == PPCREC_IML_OP_OR)
+		if (imlInstruction->operation == IMLOperation::OP_OR)
 			x64Gen_or_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
-		else if (imlInstruction->operation == PPCREC_IML_OP_AND)
+		else if (imlInstruction->operation == IMLOperation::OP_AND)
 			x64Gen_and_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
 		else
 			x64Gen_xor_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_SIGNED )
+	else if( imlInstruction->operation == IMLOperation::OP_MULTIPLY_SIGNED )
 	{
 		// registerResult = registerOperand1 * registerOperand2
 		if( (rRegResult == rRegOperand1) || (rRegResult == rRegOperand2) )
@@ -723,16 +723,16 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_imul_reg64Low32_reg64Low32(x64GenContext, rRegResult, rRegOperand2);
 		}
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_SLW || imlInstruction->operation == PPCREC_IML_OP_SRW )
+	else if( imlInstruction->operation == IMLOperation::OP_SLW || imlInstruction->operation == IMLOperation::OP_SRW )
 	{
 		// registerResult = registerOperand1(rA) >> registerOperand2(rB) (up to 63 bits)
 
-		if (g_CPUFeatures.x86.bmi2 && imlInstruction->operation == PPCREC_IML_OP_SRW)
+		if (g_CPUFeatures.x86.bmi2 && imlInstruction->operation == IMLOperation::OP_SRW)
 		{
 			// use BMI2 SHRX if available
 			x64Gen_shrx_reg64_reg64_reg64(x64GenContext, rRegResult, rRegOperand1, rRegOperand2);
 		}
-		else if (g_CPUFeatures.x86.bmi2 && imlInstruction->operation == PPCREC_IML_OP_SLW)
+		else if (g_CPUFeatures.x86.bmi2 && imlInstruction->operation == IMLOperation::OP_SLW)
 		{
 			// use BMI2 SHLX if available
 			x64Gen_shlx_reg64_reg64_reg64(x64GenContext, rRegResult, rRegOperand1, rRegOperand2);
@@ -753,7 +753,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 				}
 				else
 				{
-					if (imlInstruction->operation == PPCREC_IML_OP_SLW)
+					if (imlInstruction->operation == IMLOperation::OP_SLW)
 						x64Gen_shl_reg64Low32_imm8(x64GenContext, REG_RESV_TEMP, (1 << b));
 					else
 						x64Gen_shr_reg64Low32_imm8(x64GenContext, REG_RESV_TEMP, (1 << b));
@@ -763,16 +763,16 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_mov_reg64_reg64(x64GenContext, rRegResult, REG_RESV_TEMP);
 		}
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_LEFT_ROTATE )
+	else if( imlInstruction->operation == IMLOperation::OP_LEFT_ROTATE )
 	{
 		// todo: Use BMI2 rotate if available
 		// check if CL/ECX/RCX is available
 		if( rRegResult != X86_REG_RCX && rRegOperand1 != X86_REG_RCX && rRegOperand2 != X86_REG_RCX )
 		{
-			// swap operand 2 with RCX
-			x64Gen_xchg_reg64_reg64(x64GenContext, X86_REG_RCX, rRegOperand2);
 			// move operand 1 to temp register
 			x64Gen_mov_reg64_reg64(x64GenContext, REG_RESV_TEMP, rRegOperand1);
+			// swap operand 2 with RCX
+			x64Gen_xchg_reg64_reg64(x64GenContext, X86_REG_RCX, rRegOperand2);
 			// rotate
 			x64Gen_rol_reg64Low32_cl(x64GenContext, REG_RESV_TEMP);
 			// undo swap operand 2 with RCX
@@ -795,17 +795,17 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_mov_reg64_reg64(x64GenContext, rRegResult, REG_RESV_TEMP);
 		}
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_S ||
-		imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_U ||
-		imlInstruction->operation == PPCREC_IML_OP_LEFT_SHIFT)
+	else if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_S ||
+		imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_U ||
+		imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT)
 	{
 		if(g_CPUFeatures.x86.bmi2)
 		{
-			if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_S)
+			if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_S)
 				x64Gen_sarx_reg32_reg32_reg32(x64GenContext, rRegResult, rRegOperand1, rRegOperand2);
-			else if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_U)
+			else if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_U)
 				x64Gen_shrx_reg32_reg32_reg32(x64GenContext, rRegResult, rRegOperand1, rRegOperand2);
-			else if (imlInstruction->operation == PPCREC_IML_OP_LEFT_SHIFT)
+			else if (imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT)
 				x64Gen_shlx_reg32_reg32_reg32(x64GenContext, rRegResult, rRegOperand1, rRegOperand2);
 		}
 		else
@@ -820,17 +820,17 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			}
 			if(rRegOperand1 != rRegResult)
 				x64Gen_mov_reg64_reg64(x64GenContext, rRegResult, rRegOperand1);
-			if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_S)
+			if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_S)
 				x64GenContext->emitter->SAR_d_CL(rRegResult);
-			else if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_U)
+			else if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_U)
 				x64GenContext->emitter->SHR_d_CL(rRegResult);
-			else if (imlInstruction->operation == PPCREC_IML_OP_LEFT_SHIFT)
+			else if (imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT)
 				x64GenContext->emitter->SHL_d_CL(rRegResult);
 			if(useTempReg)
 				x64GenContext->emitter->MOV_dd(origRegResult, REG_RESV_TEMP);
 		}
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_DIVIDE_SIGNED || imlInstruction->operation == PPCREC_IML_OP_DIVIDE_UNSIGNED )
+	else if( imlInstruction->operation == IMLOperation::OP_DIVIDE_SIGNED || imlInstruction->operation == IMLOperation::OP_DIVIDE_UNSIGNED )
 	{
 		x64Emit_mov_mem32_reg32(x64GenContext, REG_RESV_HCPU, (uint32)offsetof(PPCInterpreter_t, temporaryGPR[0]), X86_REG_EAX);
 		x64Emit_mov_mem32_reg32(x64GenContext, REG_RESV_HCPU, (uint32)offsetof(PPCInterpreter_t, temporaryGPR[1]), X86_REG_EDX);
@@ -839,18 +839,50 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 		// mov operand1 to EAX
 		x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, X86_REG_EAX, rRegOperand1);
 		// sign or zero extend EAX to EDX:EAX based on division sign mode
-		if( imlInstruction->operation == PPCREC_IML_OP_DIVIDE_SIGNED )
+		if( imlInstruction->operation == IMLOperation::OP_DIVIDE_SIGNED )
 			x64Gen_cdq(x64GenContext);
 		else
 			x64Gen_xor_reg64Low32_reg64Low32(x64GenContext, X86_REG_EDX, X86_REG_EDX);
-		// make sure we avoid division by zero
+		// handle PPC division edge cases without raising x86 #DE
+		bool isSignedDivide = imlInstruction->operation == IMLOperation::OP_DIVIDE_SIGNED;
 		x64Gen_test_reg64Low32_reg64Low32(x64GenContext, REG_RESV_TEMP, REG_RESV_TEMP);
-		x64Gen_jmpc_near(x64GenContext, X86_CONDITION_EQUAL, 3);
+		sint32 jumpDivisorZero = x64GenContext->emitter->GetWriteIndex();
+		x64Gen_jmpc_near(x64GenContext, X86_CONDITION_EQUAL, 0);
+		sint32 jumpOverflow = 0;
+		if( isSignedDivide )
+		{
+			x64Gen_cmp_reg64Low32_imm32(x64GenContext, REG_RESV_TEMP, -1);
+			sint32 jumpNoOverflow = x64GenContext->emitter->GetWriteIndex();
+			x64Gen_jmpc_near(x64GenContext, X86_CONDITION_NOT_EQUAL, 0);
+			x64Gen_cmp_reg64Low32_imm32(x64GenContext, X86_REG_EAX, (sint32)0x80000000);
+			jumpOverflow = x64GenContext->emitter->GetWriteIndex();
+			x64Gen_jmpc_near(x64GenContext, X86_CONDITION_EQUAL, 0);
+			PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpNoOverflow, x64GenContext->emitter->GetWriteIndex());
+		}
 		// divide
-		if( imlInstruction->operation == PPCREC_IML_OP_DIVIDE_SIGNED )
+		if( isSignedDivide )
 			x64Gen_idiv_reg64Low32(x64GenContext, REG_RESV_TEMP);
 		else
 			x64Gen_div_reg64Low32(x64GenContext, REG_RESV_TEMP);
+		sint32 jumpEnd = x64GenContext->emitter->GetWriteIndex();
+		x64Gen_jmpc_near(x64GenContext, X86_CONDITION_NONE, 0);
+		// divisor is zero: divw yields the dividend sign, divwu yields zero
+		PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpDivisorZero, x64GenContext->emitter->GetWriteIndex());
+		if( isSignedDivide )
+		{
+			x64Gen_sar_reg64Low32_imm8(x64GenContext, X86_REG_EAX, 31);
+			sint32 jumpEndFromZero = x64GenContext->emitter->GetWriteIndex();
+			x64Gen_jmpc_near(x64GenContext, X86_CONDITION_NONE, 0);
+			// signed overflow yields -1 for divw
+			PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpOverflow, x64GenContext->emitter->GetWriteIndex());
+			x64Gen_mov_reg64Low32_imm32(x64GenContext, X86_REG_EAX, 0xFFFFFFFF);
+			PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpEndFromZero, x64GenContext->emitter->GetWriteIndex());
+		}
+		else
+		{
+			x64Gen_xor_reg64Low32_reg64Low32(x64GenContext, X86_REG_EAX, X86_REG_EAX);
+		}
+		PPCRecompilerX64Gen_redirectRelativeJump(x64GenContext, jumpEnd, x64GenContext->emitter->GetWriteIndex());
 		// result of division is now stored in EAX, move it to result register
 		if( rRegResult != X86_REG_EAX )
 			x64Gen_mov_reg64_reg64(x64GenContext, rRegResult, X86_REG_EAX);
@@ -860,7 +892,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 		if( rRegResult != X86_REG_RDX )
 			x64Emit_mov_reg64_mem32(x64GenContext, X86_REG_EDX, REG_RESV_HCPU, (uint32)offsetof(PPCInterpreter_t, temporaryGPR[1]));
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_HIGH_SIGNED || imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_HIGH_UNSIGNED )
+	else if( imlInstruction->operation == IMLOperation::OP_MULTIPLY_HIGH_SIGNED || imlInstruction->operation == IMLOperation::OP_MULTIPLY_HIGH_UNSIGNED )
 	{
 		x64Emit_mov_mem32_reg32(x64GenContext, REG_RESV_HCPU, (uint32)offsetof(PPCInterpreter_t, temporaryGPR[0]), X86_REG_EAX);
 		x64Emit_mov_mem32_reg32(x64GenContext, REG_RESV_HCPU, (uint32)offsetof(PPCInterpreter_t, temporaryGPR[1]), X86_REG_EDX);
@@ -868,7 +900,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 		x64Gen_mov_reg64_reg64(x64GenContext, REG_RESV_TEMP, rRegOperand2);
 		// mov operand1 to EAX
 		x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, X86_REG_EAX, rRegOperand1);
-		if( imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_HIGH_SIGNED )
+		if( imlInstruction->operation == IMLOperation::OP_MULTIPLY_HIGH_SIGNED )
 		{
 			// zero extend EAX to EDX:EAX
 			x64Gen_xor_reg64Low32_reg64Low32(x64GenContext, X86_REG_EDX, X86_REG_EDX);
@@ -879,7 +911,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 			x64Gen_cdq(x64GenContext);
 		}
 		// multiply
-		if( imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_HIGH_SIGNED )
+		if( imlInstruction->operation == IMLOperation::OP_MULTIPLY_HIGH_SIGNED )
 			x64Gen_imul_reg64Low32(x64GenContext, REG_RESV_TEMP);
 		else
 			x64Gen_mul_reg64Low32(x64GenContext, REG_RESV_TEMP);
@@ -894,7 +926,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction_t* PPCRecFunction, 
 	}
 	else
 	{
-		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_r_r(): Unsupported operation 0x%x\n", imlInstruction->operation);
+		cemuLog_logDebug(LogType::Force, "PPCRecompilerX64Gen_imlInstruction_r_r_r(): Unsupported operation 0x%x\n", static_cast<uint32>(imlInstruction->operation));
 		return false;
 	}
 	return true;
@@ -911,7 +943,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r_carry(PPCRecFunction_t* PPCRecFunc
 
 	switch (imlInstruction->operation)
 	{
-	case PPCREC_IML_OP_ADD:
+	case IMLOperation::OP_ADD:
 		if (regB == regR)
 			std::swap(regB, regA);
 		if (regR != regA)
@@ -923,7 +955,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_r_carry(PPCRecFunction_t* PPCRecFunc
 		if(carryRegIsShared)
 			x64GenContext->emitter->AND_di8(regCarry, 1); // clear upper bits
 		break;
-	case PPCREC_IML_OP_ADD_WITH_CARRY:
+	case IMLOperation::OP_ADD_WITH_CARRY:
 		// assumes that carry is already correctly initialized as 0 or 1
 		if (regB == regR)
 			std::swap(regB, regA);
@@ -944,9 +976,9 @@ bool PPCRecompilerX64Gen_IsSameCompare(IMLInstruction* imlInstructionA, IMLInstr
 {
 	if(imlInstructionA->type != imlInstructionB->type)
 		return false;
-	if(imlInstructionA->type == PPCREC_IML_TYPE_COMPARE)
+	if(imlInstructionA->type == IMLType::COMPARE)
 		return imlInstructionA->op_compare.regA == imlInstructionB->op_compare.regA && imlInstructionA->op_compare.regB == imlInstructionB->op_compare.regB;
-	else if(imlInstructionA->type == PPCREC_IML_TYPE_COMPARE_S32)
+	else if(imlInstructionA->type == IMLType::COMPARE_S32)
 		return imlInstructionA->op_compare_s32.regA == imlInstructionB->op_compare_s32.regA && imlInstructionA->op_compare_s32.immS32 == imlInstructionB->op_compare_s32.immS32;
 	return false;
 }
@@ -965,15 +997,15 @@ bool PPCRecompilerX64Gen_imlInstruction_compare_x(PPCRecFunction_t* PPCRecFuncti
 	}
 	auto OperandOverlapsWithR = [&](IMLInstruction* ins) -> bool
 	{
-		cemu_assert_debug(ins->type == PPCREC_IML_TYPE_COMPARE || ins->type == PPCREC_IML_TYPE_COMPARE_S32);
-		if(ins->type == PPCREC_IML_TYPE_COMPARE)
+		cemu_assert_debug(ins->type == IMLType::COMPARE || ins->type == IMLType::COMPARE_S32);
+		if(ins->type == IMLType::COMPARE)
 			return _reg32_from_reg8(_reg8(ins->op_compare.regR)) == _reg32(ins->op_compare.regA) || _reg32_from_reg8(_reg8(ins->op_compare.regR)) == _reg32(ins->op_compare.regB);
-		else /* PPCREC_IML_TYPE_COMPARE_S32 */
+		else /* IMLType::COMPARE_S32 */
 			return _reg32_from_reg8(_reg8(ins->op_compare_s32.regR)) == _reg32(ins->op_compare_s32.regA);
 	};
 	auto GetRegR = [](IMLInstruction* insn)
 	{
-		return insn->type == PPCREC_IML_TYPE_COMPARE ? _reg32_from_reg8(_reg8(insn->op_compare.regR)) : _reg32_from_reg8(_reg8(insn->op_compare_s32.regR));
+		return insn->type == IMLType::COMPARE ? _reg32_from_reg8(_reg8(insn->op_compare.regR)) : _reg32_from_reg8(_reg8(insn->op_compare_s32.regR));
 	};
 	// prefer XOR method for zeroing out registers if possible
 	for(auto& it : compareInstructions)
@@ -984,13 +1016,13 @@ bool PPCRecompilerX64Gen_imlInstruction_compare_x(PPCRecFunction_t* PPCRecFuncti
 		x64GenContext->emitter->XOR_dd(regR, regR); // zero bytes unaffected by SETcc
 	}
 	// emit the compare instruction
-	if(imlInstruction->type == PPCREC_IML_TYPE_COMPARE)
+	if(imlInstruction->type == IMLType::COMPARE)
 	{
 		auto regA = _reg32(imlInstruction->op_compare.regA);
 		auto regB = _reg32(imlInstruction->op_compare.regB);
 		x64GenContext->emitter->CMP_dd(regA, regB);
 	}
-	else if(imlInstruction->type == PPCREC_IML_TYPE_COMPARE_S32)
+	else if(imlInstruction->type == IMLType::COMPARE_S32)
 	{
 		auto regA = _reg32(imlInstruction->op_compare_s32.regA);
 		sint32 imm = imlInstruction->op_compare_s32.immS32;
@@ -1039,33 +1071,33 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_s32(PPCRecFunction_t* PPCRecFunction
 	auto regA = _reg32(imlInstruction->op_r_r_s32.regA);
 	uint32 immS32 = imlInstruction->op_r_r_s32.immS32;
 
-	if( imlInstruction->operation == PPCREC_IML_OP_ADD )
+	if( imlInstruction->operation == IMLOperation::OP_ADD )
 	{
 		uint32 immU32 = (uint32)imlInstruction->op_r_r_s32.immS32;
 		if(regR != regA)
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
 		x64Gen_add_reg64Low32_imm32(x64GenContext, regR, (uint32)immU32);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_SUB)
+	else if (imlInstruction->operation == IMLOperation::OP_SUB)
 	{
 		if (regR != regA)
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
 		x64Gen_sub_reg64Low32_imm32(x64GenContext, regR, immS32);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_AND || 
-		imlInstruction->operation == PPCREC_IML_OP_OR ||
-		imlInstruction->operation == PPCREC_IML_OP_XOR)
+	else if (imlInstruction->operation == IMLOperation::OP_AND ||
+		imlInstruction->operation == IMLOperation::OP_OR ||
+		imlInstruction->operation == IMLOperation::OP_XOR)
 	{
 		if (regR != regA)
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
-		if (imlInstruction->operation == PPCREC_IML_OP_AND)
+		if (imlInstruction->operation == IMLOperation::OP_AND)
 			x64Gen_and_reg64Low32_imm32(x64GenContext, regR, immS32);
-		else if (imlInstruction->operation == PPCREC_IML_OP_OR)
+		else if (imlInstruction->operation == IMLOperation::OP_OR)
 			x64Gen_or_reg64Low32_imm32(x64GenContext, regR, immS32);
 		else // XOR
 			x64Gen_xor_reg64Low32_imm32(x64GenContext, regR, immS32);
 	}
-	else if( imlInstruction->operation == PPCREC_IML_OP_MULTIPLY_SIGNED )
+	else if( imlInstruction->operation == IMLOperation::OP_MULTIPLY_SIGNED )
 	{
 		// registerResult = registerOperand * immS32
 		sint32 immS32 = (uint32)imlInstruction->op_r_r_s32.immS32;
@@ -1074,22 +1106,22 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_s32(PPCRecFunction_t* PPCRecFunction
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
 		x64Gen_imul_reg64Low32_reg64Low32(x64GenContext, regR, REG_RESV_TEMP);
 	}
-	else if (imlInstruction->operation == PPCREC_IML_OP_LEFT_SHIFT ||
-		imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_U ||
-		imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_S)
+	else if (imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT ||
+		imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_U ||
+		imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_S)
 	{
 		if( regA != regR )
 			x64Gen_mov_reg64Low32_reg64Low32(x64GenContext, regR, regA);
-		if (imlInstruction->operation == PPCREC_IML_OP_LEFT_SHIFT)
+		if (imlInstruction->operation == IMLOperation::OP_LEFT_SHIFT)
 			x64Gen_shl_reg64Low32_imm8(x64GenContext, regR, imlInstruction->op_r_r_s32.immS32);
-		else if (imlInstruction->operation == PPCREC_IML_OP_RIGHT_SHIFT_U)
+		else if (imlInstruction->operation == IMLOperation::OP_RIGHT_SHIFT_U)
 			x64Gen_shr_reg64Low32_imm8(x64GenContext, regR, imlInstruction->op_r_r_s32.immS32);
 		else // RIGHT_SHIFT_S
 			x64Gen_sar_reg64Low32_imm8(x64GenContext, regR, imlInstruction->op_r_r_s32.immS32);
 	}
 	else
 	{
-		debug_printf("PPCRecompilerX64Gen_imlInstruction_r_r_s32(): Unsupported operation 0x%x\n", imlInstruction->operation);
+		debug_printf("PPCRecompilerX64Gen_imlInstruction_r_r_s32(): Unsupported operation 0x%x\n", static_cast<uint32>(imlInstruction->operation));
 		return false;
 	}
 	return true;
@@ -1107,7 +1139,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_s32_carry(PPCRecFunction_t* PPCRecFu
 
 	switch (imlInstruction->operation)
 	{
-	case PPCREC_IML_OP_ADD:
+	case IMLOperation::OP_ADD:
 		if(!delayCarryInit)
 			x64GenContext->emitter->XOR_dd(regCarry, regCarry);
 		if (regR != regA)
@@ -1117,7 +1149,7 @@ bool PPCRecompilerX64Gen_imlInstruction_r_r_s32_carry(PPCRecFunction_t* PPCRecFu
 			x64GenContext->emitter->MOV_di32(regCarry, 0);
 		x64GenContext->emitter->SETcc_b(X86_CONDITION_B, _reg8_from_reg32(regCarry));
 		break;
-	case PPCREC_IML_OP_ADD_WITH_CARRY:
+	case IMLOperation::OP_ADD_WITH_CARRY:
 		// assumes that carry is already correctly initialized as 0 or 1
 		cemu_assert_debug(regCarry != regR);
 		if (regR != regA)
@@ -1346,166 +1378,166 @@ bool PPCRecompiler_generateX64Code(PPCRecFunction_t* PPCRecFunction, ppcImlGenCo
 			x64GenContext.m_currentInstructionEmitIndex = i;
 			IMLInstruction* imlInstruction = segIt->imlList.data() + i;
 
-			if( imlInstruction->type == PPCREC_IML_TYPE_R_NAME )
+			if( imlInstruction->type == IMLType::R_NAME )
 			{
 				PPCRecompilerX64Gen_imlInstruction_r_name(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_NAME_R )
+			else if( imlInstruction->type == IMLType::NAME_R )
 			{
 				PPCRecompilerX64Gen_imlInstruction_name_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_R_R )
+			else if( imlInstruction->type == IMLType::R_R )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_r_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false )
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_R_S32)
+			else if (imlInstruction->type == IMLType::R_S32)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_r_s32(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false)
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_R_R_S32)
+			else if (imlInstruction->type == IMLType::R_R_S32)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_r_r_s32(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false)
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_R_R_S32_CARRY)
+			else if (imlInstruction->type == IMLType::R_R_S32_CARRY)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_r_r_s32_carry(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false)
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_R_R_R)
+			else if (imlInstruction->type == IMLType::R_R_R)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_r_r_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false)
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_R_R_R_CARRY)
+			else if (imlInstruction->type == IMLType::R_R_R_CARRY)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_r_r_r_carry(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false)
 					codeGenerationFailed = true;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_COMPARE || imlInstruction->type == PPCREC_IML_TYPE_COMPARE_S32)
+			else if (imlInstruction->type == IMLType::COMPARE || imlInstruction->type == IMLType::COMPARE_S32)
 			{
 				sint32 extraInstructionsProcessed;
 				PPCRecompilerX64Gen_imlInstruction_compare_x(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, extraInstructionsProcessed);
 				i += extraInstructionsProcessed;
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_CONDITIONAL_JUMP)
+			else if (imlInstruction->type == IMLType::CONDITIONAL_JUMP)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_cjump2(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, segIt) == false)
 					codeGenerationFailed = true;
 			}
-			else if(imlInstruction->type == PPCREC_IML_TYPE_X86_EFLAGS_JCC)
+			else if(imlInstruction->type == IMLType::X86_EFLAGS_JCC)
 			{
 				PPCRecompilerX64Gen_imlInstruction_x86_eflags_jcc(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, segIt);
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_JUMP)
+			else if (imlInstruction->type == IMLType::JUMP)
 			{
 				if (PPCRecompilerX64Gen_imlInstruction_jump2(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, segIt) == false)
 					codeGenerationFailed = true;
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_CJUMP_CYCLE_CHECK )
+			else if( imlInstruction->type == IMLType::CJUMP_CYCLE_CHECK )
 			{
 				PPCRecompilerX64Gen_imlInstruction_conditionalJumpCycleCheck(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_MACRO )
+			else if( imlInstruction->type == IMLType::MACRO )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_macro(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_LOAD )
+			else if( imlInstruction->type == IMLType::LOAD )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_load(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, false) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_LOAD_INDEXED )
+			else if( imlInstruction->type == IMLType::LOAD_INDEXED )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_load(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, true) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_STORE )
+			else if( imlInstruction->type == IMLType::STORE )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_store(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, false) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_STORE_INDEXED )
+			else if( imlInstruction->type == IMLType::STORE_INDEXED )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_store(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, true) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_ATOMIC_CMP_STORE)
+			else if (imlInstruction->type == IMLType::ATOMIC_CMP_STORE)
 			{
 				PPCRecompilerX64Gen_imlInstruction_atomic_cmp_store(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_CALL_IMM)
+			else if (imlInstruction->type == IMLType::CALL_IMM)
 			{
 				PPCRecompilerX64Gen_imlInstruction_call_imm(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_NO_OP )
+			else if( imlInstruction->type == IMLType::NO_OP )
 			{
 				// no op
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_LOAD )
+			else if( imlInstruction->type == IMLType::FPR_LOAD )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_fpr_load(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, false) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_LOAD_INDEXED )
+			else if( imlInstruction->type == IMLType::FPR_LOAD_INDEXED )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_fpr_load(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, true) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_STORE )
+			else if( imlInstruction->type == IMLType::FPR_STORE )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_fpr_store(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, false) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_STORE_INDEXED )
+			else if( imlInstruction->type == IMLType::FPR_STORE_INDEXED )
 			{
 				if( PPCRecompilerX64Gen_imlInstruction_fpr_store(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction, true) == false )
 				{
 					codeGenerationFailed = true;
 				}
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_R_R )
+			else if( imlInstruction->type == IMLType::FPR_R_R )
 			{
 				PPCRecompilerX64Gen_imlInstruction_fpr_r_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);		
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_R_R_R )
+			else if( imlInstruction->type == IMLType::FPR_R_R_R )
 			{
 				PPCRecompilerX64Gen_imlInstruction_fpr_r_r_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);		
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_R_R_R_R )
+			else if( imlInstruction->type == IMLType::FPR_R_R_R_R )
 			{
 				PPCRecompilerX64Gen_imlInstruction_fpr_r_r_r_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);		
 			}
-			else if( imlInstruction->type == PPCREC_IML_TYPE_FPR_R )
+			else if( imlInstruction->type == IMLType::FPR_R )
 			{
 				PPCRecompilerX64Gen_imlInstruction_fpr_r(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);		
 			}
-			else if (imlInstruction->type == PPCREC_IML_TYPE_FPR_COMPARE)
+			else if (imlInstruction->type == IMLType::FPR_COMPARE)
 			{
 				PPCRecompilerX64Gen_imlInstruction_fpr_compare(PPCRecFunction, ppcImlGenContext, &x64GenContext, imlInstruction);
 			}
 			else
 			{
-				debug_printf("PPCRecompiler_generateX64Code(): Unsupported iml type 0x%x\n", imlInstruction->type);
+				debug_printf("PPCRecompiler_generateX64Code(): Unsupported iml type 0x%x\n", static_cast<uint32>(imlInstruction->type));
 				assert_dbg();
 			}
 		}
@@ -1515,6 +1547,8 @@ bool PPCRecompiler_generateX64Code(PPCRecFunction_t* PPCRecFunction, ppcImlGenCo
 	{
 		return false;
 	}
+	for (auto& emitColdCode : x64GenContext.m_coldCode)
+		emitColdCode(&x64GenContext);
 	// allocate executable memory
 	uint8* executableMemory = PPCRecompilerX86_allocateExecutableMemory(x64GenContext.emitter->GetBuffer().size_bytes());
 	size_t baseAddress = (size_t)executableMemory;
@@ -1570,40 +1604,24 @@ bool PPCRecompiler_generateX64Code(PPCRecFunction_t* PPCRecFunction, ppcImlGenCo
 	return true;
 }
 
+static void* s_enterRecompilerCodeExit = nullptr;
+
 void PPCRecompilerX64Gen_generateEnterRecompilerCode()
 {
 	x64GenContext_t x64GenContext{};
 
-	// start of recompiler entry function (15 regs)
-	x64Gen_push_reg64(&x64GenContext, X86_REG_RAX);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_RCX);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_RDX);
+	// start of recompiler entry function
 	x64Gen_push_reg64(&x64GenContext, X86_REG_RBX);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_RBP);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_RDI);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_RSI);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_R8);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_R9);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_R10);
-	x64Gen_push_reg64(&x64GenContext, X86_REG_R11);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_R12);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_R13);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_R14);
 	x64Gen_push_reg64(&x64GenContext, X86_REG_R15);
-
-	// 000000007775EF04 | E8 00 00 00 00                      call +0x00
-	x64Gen_writeU8(&x64GenContext, 0xE8);
-	x64Gen_writeU8(&x64GenContext, 0x00);
-	x64Gen_writeU8(&x64GenContext, 0x00);
-	x64Gen_writeU8(&x64GenContext, 0x00);
-	x64Gen_writeU8(&x64GenContext, 0x00);
-	//000000007775EF09 | 48 83 04 24 05                       add qword ptr ss:[rsp],5
-	x64Gen_writeU8(&x64GenContext, 0x48);
-	x64Gen_writeU8(&x64GenContext, 0x83);
-	x64Gen_writeU8(&x64GenContext, 0x04);
-	x64Gen_writeU8(&x64GenContext, 0x24);
-	uint32 jmpPatchOffset = x64GenContext.emitter->GetWriteIndex();
-	x64Gen_writeU8(&x64GenContext, 0); // skip the distance until after the JMP
+	x64Gen_sub_reg64_imm32(&x64GenContext, X86_REG_RSP, 8 + 16 * 10 + 8);
+	for (sint32 i = 0; i < 10; i++)
+		x64Gen_movupd_memReg128_xmmReg(&x64GenContext, 6 + i, X86_REG_ESP, 8 + 16 * i);
 	x64Emit_mov_mem64_reg64(&x64GenContext, X86_REG_RDX, offsetof(PPCInterpreter_t, rspTemp), X86_REG_RSP);
 
 	// MOV RSP, RDX (ppc interpreter instance)
@@ -1616,24 +1634,19 @@ void PPCRecompilerX64Gen_generateEnterRecompilerCode()
 	//JMP recFunc
 	x64Gen_jmp_reg64(&x64GenContext, X86_REG_RCX); // call argument 1
 
-	x64GenContext.emitter->GetBuffer()[jmpPatchOffset] = (x64GenContext.emitter->GetWriteIndex() -(jmpPatchOffset-4));
-
+	uint32 exitOffset = x64GenContext.emitter->GetWriteIndex();
 	//recompilerExit1:
+	for (sint32 i = 0; i < 10; i++)
+		x64Gen_movupd_xmmReg_memReg128(&x64GenContext, 6 + i, X86_REG_ESP, 8 + 16 * i);
+	x64Gen_add_reg64_imm32(&x64GenContext, X86_REG_RSP, 8 + 16 * 10 + 8);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_R15);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_R14);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_R13);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_R12);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_R11);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_R10);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_R9);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_R8);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_RSI);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_RDI);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_RBP);
 	x64Gen_pop_reg64(&x64GenContext, X86_REG_RBX);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_RDX);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_RCX);
-	x64Gen_pop_reg64(&x64GenContext, X86_REG_RAX);
 	// RET
 	x64Gen_ret(&x64GenContext);
 
@@ -1641,6 +1654,7 @@ void PPCRecompilerX64Gen_generateEnterRecompilerCode()
 	// copy code to executable memory
 	memcpy(executableMemory, x64GenContext.emitter->GetBuffer().data(), x64GenContext.emitter->GetBuffer().size_bytes());
 	PPCRecompiler_enterRecompilerCode = (void ATTR_MS_ABI (*)(uint64,uint64))executableMemory;
+	s_enterRecompilerCodeExit = executableMemory + exitOffset;
 }
 
 
@@ -1653,8 +1667,9 @@ void* PPCRecompilerX64Gen_generateLeaveRecompilerCode()
 	x64Emit_mov_mem32_reg32(&x64GenContext, REG_RESV_HCPU, offsetof(PPCInterpreter_t, instructionPointer), X86_REG_EDX);
 	// MOV RSP, [hCPU->rspTemp]
 	x64Emit_mov_reg64_mem64(&x64GenContext, X86_REG_RSP, REG_RESV_HCPU, offsetof(PPCInterpreter_t, rspTemp));
-	// RET
-	x64Gen_ret(&x64GenContext);
+	// JMP recompilerExit1
+	x64Gen_mov_reg64_imm64(&x64GenContext, X86_REG_RAX, (uint64)s_enterRecompilerCodeExit);
+	x64Gen_jmp_reg64(&x64GenContext, X86_REG_RAX);
 
 	uint8* executableMemory = PPCRecompilerX86_allocateExecutableMemory(x64GenContext.emitter->GetBuffer().size_bytes());
 	// copy code to executable memory

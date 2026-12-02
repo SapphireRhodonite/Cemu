@@ -100,6 +100,10 @@ if (MSVC)
 	add_compile_options($<$<CONFIG:Release,RelWithDebInfo>:/Ot>) # favor speed
 endif()
 
+if(CMAKE_GENERATOR STREQUAL "Xcode")
+	set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY XCODE_STARTUP_PROJECT CemuBin)
+endif()
+
 if (APPLE)
     enable_language(OBJC OBJCXX)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.4")
@@ -113,11 +117,13 @@ endif()
 
 if (APPLE)
     set(ENABLE_METAL_DEFAULT ON)
+	set(ENABLE_OPENGL_DEFAULT OFF)
 else()
     set(ENABLE_METAL_DEFAULT OFF)
+	set(ENABLE_OPENGL_DEFAULT ON)
 endif()
 
-option(ENABLE_OPENGL "Enables the OpenGL backend" ON)
+option(ENABLE_OPENGL "Enables the OpenGL backend" ${ENABLE_OPENGL_DEFAULT})
 option(ENABLE_VULKAN "Enables the Vulkan backend" ON)
 option(ENABLE_METAL "Enables the Metal backend" ${ENABLE_METAL_DEFAULT})
 option(ENABLE_DISCORD_RPC "Enables the Discord Rich Presence feature" ON)
@@ -135,6 +141,11 @@ endif()
 
 option(ENABLE_HIDAPI "Build with HIDAPI" ON)
 option(ENABLE_SDL "Enables the SDLController backend" ON)
+option(ENABLE_LIBUSB "Build with libusb support" ON)
+
+if (ENABLE_LIBUSB)
+	add_compile_definitions(HAS_LIBUSB)
+endif()
 
 # audio backends
 if (WIN32)
@@ -146,10 +157,6 @@ option(ENABLE_CUBEB "Enabled cubeb backend" ON)
 option(ENABLE_WXWIDGETS "Build with wxWidgets UI (Currently required)" ON)
 
 find_package(Threads REQUIRED)
-if(ENABLE_SDL)
-	find_package(SDL2 REQUIRED)
-	add_compile_definitions("HAS_SDL=1")
-endif()
 find_package(CURL REQUIRED)
 find_package(pugixml REQUIRED)
 find_package(RapidJSON REQUIRED)
@@ -163,8 +170,13 @@ find_package(ZLIB REQUIRED)
 find_package(zstd MODULE REQUIRED) # MODULE so that zstd::zstd is available
 find_package(OpenSSL COMPONENTS Crypto SSL REQUIRED)
 find_package(glm REQUIRED)
-find_package(fmt 9 REQUIRED)
+find_package(fmt 12.1 REQUIRED)
 find_package(PNG REQUIRED)
+
+if(ENABLE_SDL)
+	find_package(SDL3 REQUIRED CONFIG REQUIRED COMPONENTS SDL3)
+	add_compile_definitions(HAS_SDL)
+endif()
 
 # glslang versions older than 11.11.0 define targets without a namespace
 if (NOT TARGET glslang::SPIRV AND TARGET SPIRV)
@@ -190,7 +202,7 @@ if (UNIX AND NOT APPLE AND NOT ANDROID)
 
 	if(ENABLE_BLUEZ)
 		find_package(bluez REQUIRED)
-		set(SUPPORTS_WIIMOTE ON)
+		set(HAS_WIIMOTE ON)
 		add_compile_definitions(HAS_BLUEZ)
 	endif()
 
@@ -198,16 +210,19 @@ endif()
 
 if (ENABLE_VULKAN)
 	include_directories("dependencies/Vulkan-Headers/include")
+	add_compile_definitions(ENABLE_VULKAN)
+	add_compile_definitions(VK_NO_PROTOTYPES)
 endif()
 
 if (ENABLE_OPENGL)
 	find_package(OpenGL REQUIRED)
+	add_compile_definitions(ENABLE_OPENGL)
 endif()
 
 if (ENABLE_METAL)
     include_directories(${CMAKE_SOURCE_DIR}/dependencies/metal-cpp)
 
-    add_definitions(-DENABLE_METAL=1)
+    add_compile_definitions(ENABLE_METAL)
 endif()
 
 if (ENABLE_DISCORD_RPC)
@@ -215,9 +230,12 @@ if (ENABLE_DISCORD_RPC)
 endif()
 
 if (ENABLE_HIDAPI)
-	find_package(hidapi REQUIRED)
-	set(SUPPORTS_WIIMOTE ON)
+	set(HAS_WIIMOTE ON)
 	add_compile_definitions(HAS_HIDAPI)
+endif ()
+
+if (HAS_WIIMOTE)
+	add_compile_definitions(HAS_WIIMOTE=1)
 endif ()
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
@@ -259,7 +277,7 @@ if(CEMU_ARCHITECTURE MATCHES "(aarch64)|(AARCH64)|(arm64)|(ARM64)")
 	add_subdirectory("dependencies/xbyak_aarch64" EXCLUDE_FROM_ALL)
 endif()
 
-find_package(ZArchive)
+find_package(ZArchive QUIET)
 if (NOT ZArchive_FOUND)
 	add_subdirectory("dependencies/ZArchive" EXCLUDE_FROM_ALL)
 endif()

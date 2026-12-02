@@ -1,6 +1,11 @@
 #include "Cafe/HW/Latte/Renderer/OpenGL/OpenGLRenderer.h"
 #include "WindowSystem.h"
 
+#include "Cafe/HW/Latte/Core/LatteTextureLoader.h"
+#if BOOST_OS_WINDOWS
+#include "util/DXGIWrapper/DXGIWrapper.h"
+#endif
+
 #include "Cafe/HW/Latte/Core/LatteRingBuffer.h"
 #include "Cafe/HW/Latte/Core/LatteDraw.h"
 #include "Cafe/HW/Latte/Core/LatteOverlay.h"
@@ -111,7 +116,7 @@ static const GLenum glAlphaTestFunc[] =
 	GL_ALWAYS
 };
 
-OpenGLRenderer::OpenGLRenderer()
+OpenGLRenderer::OpenGLRenderer() : Renderer(RendererAPI::OpenGL)
 {
 	glRendererState.useTextureUploadBuffer = false;
 	if (glRendererState.useTextureUploadBuffer)
@@ -308,7 +313,25 @@ void OpenGLRenderer::Initialize()
 
 	m_openGLCallbacks->GLCanvas_MakeCurrent(false);
 	LoadOpenGLImports();
-	GetVendorInformation();	
+	GetVendorInformation();
+
+	m_supportsS3TC = false;
+	m_supportsS3TCSRGB = false;
+	bool supportsTextureSRGB = false;
+	sint32 extensionCount = 0;
+	glGetIntegerv(GL_NUM_EXTENSIONS, &extensionCount);
+	for (sint32 i = 0; i < extensionCount; ++i)
+	{
+		const char* extension = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, i));
+		if (strcmp(extension, "GL_EXT_texture_compression_s3tc") == 0)
+			m_supportsS3TC = true;
+		else if (strcmp(extension, "GL_EXT_texture_sRGB") == 0)
+			supportsTextureSRGB = true;
+		else if (strcmp(extension, "GL_EXT_texture_compression_s3tc_srgb") == 0)
+			m_supportsS3TCSRGB = true;
+	}
+	// sRGB S3TC formats require both extensions
+	m_supportsS3TCSRGB |= m_supportsS3TC && supportsTextureSRGB;
 
 #if BOOST_OS_WINDOWS
 	if (wglSwapIntervalEXT)
@@ -319,6 +342,8 @@ void OpenGLRenderer::Initialize()
 		glMaxShaderCompilerThreadsARB(0xFFFFFFFF);
 
 	cemuLog_log(LogType::Force, "OpenGL extensions:");
+	cemuLog_log(LogType::Force, "S3TC textures: {}", m_supportsS3TC ? "available" : "software decoding");
+	cemuLog_log(LogType::Force, "S3TC sRGB textures: {}", m_supportsS3TCSRGB ? "available" : "software decoding");
 	cemuLog_log(LogType::Force, "ARB_clip_control: {}", glClipControl ? "available" : "not supported");
 	cemuLog_log(LogType::Force, "ARB_get_program_binary: {}", (glGetProgramBinary != NULL && glProgramBinary != NULL) ? "available" : "not supported");
 	cemuLog_log(LogType::Force, "ARB_clear_texture: {}", (glClearTexImage != NULL) ? "available" : "not supported");
@@ -556,12 +581,13 @@ void OpenGLRenderer::HandleScreenshotRequest(LatteTextureView* texView, bool pad
 	texture_bindAndActivate(texView, 0);
 	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &screenshotWidth);
 	glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &screenshotHeight);
-	glPixelStorei(GL_PACK_ALIGNMENT, 1); // set alignment to 1
 
 	const sint32 pixelDataSize = screenshotWidth * screenshotHeight * 3;
 	std::vector<uint8> rgb_data(pixelDataSize);
 
+	glPixelStorei(GL_PACK_ALIGNMENT, 1);
 	glGetTexImage(GL_TEXTURE_2D, 0, GL_RGB, GL_UNSIGNED_BYTE, rgb_data.data());
+	glPixelStorei(GL_PACK_ALIGNMENT, 4);
 	texture_bindAndActivate(nullptr, 0);
 	
 	const bool srcUsesSRGB = HAS_FLAG(texView->format, Latte::E_GX2SURFFMT::FMT_BIT_SRGB);
@@ -902,6 +928,26 @@ TextureDecoder* OpenGLRenderer::texture_chooseDecodedFormat(Latte::E_GX2SURFFMT 
 		}
 		return nullptr;
 	}
+	if (!SupportsS3TC(HAS_FLAG(format, Latte::E_GX2SURFFMT::FMT_BIT_SRGB)))
+	{
+		switch (format)
+		{
+		case Latte::E_GX2SURFFMT::BC1_UNORM:
+			return TextureDecoder_BC1_UNORM_uncompress::getInstance();
+		case Latte::E_GX2SURFFMT::BC1_SRGB:
+			return TextureDecoder_BC1_SRGB_uncompress::getInstance();
+		case Latte::E_GX2SURFFMT::BC2_UNORM:
+			return TextureDecoder_BC2_UNORM_uncompress::getInstance();
+		case Latte::E_GX2SURFFMT::BC2_SRGB:
+			return TextureDecoder_BC2_SRGB_uncompress::getInstance();
+		case Latte::E_GX2SURFFMT::BC3_UNORM:
+			return TextureDecoder_BC3_UNORM_uncompress::getInstance();
+		case Latte::E_GX2SURFFMT::BC3_SRGB:
+			return TextureDecoder_BC3_SRGB_uncompress::getInstance();
+		default:
+			break;
+		}
+	}
 	if (format == Latte::E_GX2SURFFMT::R4_G4_UNORM)
 		texDecoder = TextureDecoder_R4_G4_UNORM_To_RGBA4::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::R4_G4_B4_A4_UNORM)
@@ -921,9 +967,9 @@ TextureDecoder* OpenGLRenderer::texture_chooseDecodedFormat(Latte::E_GX2SURFFMT 
 	else if (format == Latte::E_GX2SURFFMT::BC1_SRGB)
 		texDecoder = TextureDecoder_BC1::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::BC2_UNORM)
-		texDecoder = TextureDecoder_BC2_UNORM_uncompress::getInstance();
+		texDecoder = TextureDecoder_BC2::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::BC2_SRGB)
-		texDecoder = TextureDecoder_BC2_SRGB_uncompress::getInstance();
+		texDecoder = TextureDecoder_BC2::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::BC3_UNORM)
 		texDecoder = TextureDecoder_BC3::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::BC3_SRGB)
@@ -938,9 +984,9 @@ TextureDecoder* OpenGLRenderer::texture_chooseDecodedFormat(Latte::E_GX2SURFFMT 
 	else if (format == Latte::E_GX2SURFFMT::BC4_SNORM)
 	{
 		if (dim != Latte::E_DIM::DIM_2D && dim != Latte::E_DIM::DIM_2D_ARRAY)
-			texDecoder = TextureDecoder_BC4::getInstance();
-		else
 			texDecoder = TextureDecoder_BC4_UNORM_uncompress::getInstance();
+		else
+			texDecoder = TextureDecoder_BC4::getInstance();
 	}
 	else if (format == Latte::E_GX2SURFFMT::BC5_UNORM)
 		texDecoder = TextureDecoder_BC5::getInstance();
@@ -998,6 +1044,8 @@ TextureDecoder* OpenGLRenderer::texture_chooseDecodedFormat(Latte::E_GX2SURFFMT 
 		texDecoder = TextureDecoder_R11_G11_B10_FLOAT::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::R32_G32_B32_A32_UINT)
 		texDecoder = TextureDecoder_R32_G32_B32_A32_UINT::getInstance();
+	else if (format == Latte::E_GX2SURFFMT::R32_G32_B32_A32_SINT)
+		texDecoder = TextureDecoder_R32_G32_B32_A32_UINT::getInstance(); // reuse the UINT decoder
 	else if (format == Latte::E_GX2SURFFMT::R16_G16_B16_A16_UINT)
 		texDecoder = TextureDecoder_R16_G16_B16_A16_UINT::getInstance();
 	else if (format == Latte::E_GX2SURFFMT::R8_G8_B8_A8_UINT)
@@ -1278,6 +1326,9 @@ void OpenGLRenderer::texture_copyImageSubData(LatteTexture* src, sint32 srcMip, 
 
 LatteTextureReadbackInfo* OpenGLRenderer::texture_createReadback(LatteTextureView* textureView)
 {
+	LatteTextureGL* textureGL = static_cast<LatteTextureGL*>(textureView->baseTexture);
+	if (Latte::GetHWFormat(textureView->format) == Latte::E_HWFMT::HWFMT_BC1 && (textureGL->isAlternativeFormat || !glGetCompressedTextureSubImage))
+		return nullptr;
 	return new LatteTextureReadbackInfoGL(textureView);
 }
 
@@ -1758,7 +1809,7 @@ void OpenGLRenderer::renderstate_updateBlendingAndColorControl()
 			//else
 			glPolygonOffset(frontScale, frontOffset);
 
-			prevPolygonFrontOffsetU32 = LatteGPUState.contextNew.PA_SU_POLY_OFFSET_FRONT_SCALE.getRawValue();
+			prevPolygonFrontOffsetU32 = LatteGPUState.contextNew.PA_SU_POLY_OFFSET_FRONT_OFFSET.getRawValue();
 			prevPolygonFrontScaleU32 = LatteGPUState.contextNew.PA_SU_POLY_OFFSET_FRONT_SCALE.getRawValue();
 			prevPolygonClampU32 = LatteGPUState.contextNew.PA_SU_POLY_OFFSET_CLAMP.getRawValue();
 		}

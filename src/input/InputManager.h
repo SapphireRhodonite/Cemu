@@ -1,20 +1,6 @@
 #pragma once
 
-#if BOOST_OS_WINDOWS
-#include "input/api/DirectInput/DirectInputControllerProvider.h"
-#include "input/api/XInput/XInputControllerProvider.h"
-#endif
-
-#ifdef SUPPORTS_WIIMOTE
-#include "input/api/Wiimote/WiimoteControllerProvider.h"
-#endif
-
-#include "util/helpers/Singleton.h"
-
-#include "input/api/SDL/SDLControllerProvider.h"
-#include "input/api/Keyboard/KeyboardControllerProvider.h"
-#include "input/api/DSU/DSUControllerProvider.h"
-#include "input/api/GameCube/GameCubeControllerProvider.h"
+#include "input/api/ControllerProvider.h"
 
 #if BOOST_PLAT_ANDROID
 #include "input/api/Android/AndroidControllerProvider.h"
@@ -24,8 +10,7 @@
 #include "input/emulated/VPADController.h"
 #include "input/emulated/WPADController.h"
 
-#include <atomic>
-#include <optional>
+#include "util/helpers/Singleton.h"
 
 class InputManager : public Singleton<InputManager>
 {
@@ -47,13 +32,13 @@ public:
 	void load() noexcept;
 	bool load(size_t player_index, std::string_view filename = {});
 
-	bool migrate_config(const fs::path& file_path);
-
 	void save() noexcept;
 	bool save(size_t player_index, std::string_view filename = {});
 
 	bool is_gameprofile_set(size_t player_index) const;
 
+	void Shutdown(); 
+	
 	EmulatedControllerPtr set_controller(EmulatedControllerPtr controller);
 	EmulatedControllerPtr set_controller(size_t player_index, EmulatedController::Type type);
 	EmulatedControllerPtr set_controller(size_t player_index, EmulatedController::Type type, const std::shared_ptr<ControllerBase>& controller);

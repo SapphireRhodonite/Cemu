@@ -1,6 +1,7 @@
 project(cemuMain)
 
 option(CEMU_CXX_FLAGS "Additional flags used for compiling Cemu source code")
+separate_arguments(CEMU_CXX_FLAGS NATIVE_COMMAND ${CEMU_CXX_FLAGS})
 if(CEMU_CXX_FLAGS)
 	add_compile_options(${CEMU_CXX_FLAGS})
 endif()
@@ -11,22 +12,30 @@ endif()
 
 if(MSVC)
 	add_compile_definitions(WIN32_LEAN_AND_MEAN CURL_STATICLIB)
+	# generate symbols for Release build
+	string(APPEND CMAKE_CXX_FLAGS_RELEASE " /Zi")
 elseif(UNIX)
 	if(APPLE)
-		add_compile_definitions(
-			_XOPEN_SOURCE
-			VK_USE_PLATFORM_MACOS_MVK
-			VK_USE_PLATFORM_METAL_EXT
-		)
+		if (ENABLE_VULKAN)
+			add_compile_definitions(
+				_XOPEN_SOURCE
+				VK_USE_PLATFORM_MACOS_MVK
+				VK_USE_PLATFORM_METAL_EXT
+			)
+		else()
+			add_compile_definitions(_XOPEN_SOURCE)
+		endif()
 	elseif(ANDROID)
 		add_compile_definitions(VK_USE_PLATFORM_ANDROID_KHR)
 	else()
-		add_compile_definitions(
-			VK_USE_PLATFORM_XLIB_KHR # legacy. Do we need to support XLIB surfaces?
-			VK_USE_PLATFORM_XCB_KHR
-		)
-		if (ENABLE_WAYLAND)
-			add_compile_definitions(VK_USE_PLATFORM_WAYLAND_KHR)
+		if (ENABLE_VULKAN)
+			add_compile_definitions(
+				VK_USE_PLATFORM_XLIB_KHR # legacy. Do we need to support XLIB surfaces?
+				VK_USE_PLATFORM_XCB_KHR
+			)
+			if (ENABLE_WAYLAND)
+				add_compile_definitions(VK_USE_PLATFORM_WAYLAND_KHR)
+			endif()
 		endif()
 	endif()
 	# warnings
@@ -36,8 +45,6 @@ elseif(UNIX)
 
     add_compile_options(-Wno-multichar -Wno-invalid-offsetof -Wno-switch -Wno-ignored-attributes -Wno-deprecated-enum-enum-conversion)
 endif()
-
-add_compile_definitions(VK_NO_PROTOTYPES)
 
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
@@ -78,6 +85,20 @@ else()
 
 	cemu_use_precompiled_header(CemuBin)
 
+	if(MSVC)
+		# set pdb and linker options for Release builds
+		target_link_options(CemuBin PRIVATE
+			"$<$<CONFIG:Release>:/DEBUG:FULL;/OPT:REF;/OPT:ICF;/INCREMENTAL:NO>"
+		)
+		if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+			# produce pdb in a subdirectory and then strip it to decrease shipping size
+			set_property(TARGET CemuBin PROPERTY PDB_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/symbols")
+			target_link_options(CemuBin PRIVATE
+				"$<$<CONFIG:Release>:/PDBSTRIPPED:$<TARGET_FILE_DIR:CemuBin>/$<TARGET_FILE_BASE_NAME:CemuBin>.pdb>"
+			)
+		endif()
+	endif()
+
 	if(MSVC AND MSVC_VERSION EQUAL 1940)
 		# workaround for an msvc issue on VS 17.10 where generated ILK files are too large
 		# see https://developercommunity.visualstudio.com/t/After-updating-to-VS-1710-the-size-of-/10665511
@@ -90,6 +111,12 @@ else()
 	../dist/windows/cemu.manifest
 	)
 	endif()
+
+if(APPLE AND CMAKE_GENERATOR STREQUAL "Xcode")
+    set_target_properties(CemuBin PROPERTIES
+        XCODE_ATTRIBUTE_ENABLE_DEBUG_DYLIB[variant=Debug] "YES"
+    )
+endif()
 
 string(TIMESTAMP CURRENT_YEAR "%Y" UTC)
 	set_property(TARGET CemuBin PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -122,45 +149,77 @@ if (MACOS_BUNDLE)
 	set(FOLDERS gameProfiles resources)
 	foreach(folder ${FOLDERS})
 		add_custom_command (TARGET CemuBin POST_BUILD
-			COMMAND ${CMAKE_COMMAND} ARGS -E copy_directory "${CMAKE_SOURCE_DIR}/bin/${folder}" "${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/SharedSupport/${folder}")
+			COMMAND ${CMAKE_COMMAND} ARGS -E copy_directory "${CMAKE_SOURCE_DIR}/bin/${folder}" "$<TARGET_BUNDLE_DIR:CemuBin>/Contents/SharedSupport/${folder}")
 	endforeach(folder)
 
-	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-	    set(LIBUSB_PATH "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/debug/lib/libusb-1.0.0.dylib")
-	else()
-	    set(LIBUSB_PATH "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/lib/libusb-1.0.0.dylib")
+	if (ENABLE_VULKAN)
+		if (EXISTS "/usr/local/lib/libMoltenVK.dylib")
+			set(MOLTENVK_PATH "/usr/local/lib/libMoltenVK.dylib")
+		elseif (EXISTS "/opt/homebrew/lib/libMoltenVK.dylib")
+			set(MOLTENVK_PATH "/opt/homebrew/lib/libMoltenVK.dylib")
+		else()
+			message(FATAL_ERROR "failed to find libMoltenVK.dylib")
+		endif ()
+  endif()
+  
+	if (ENABLE_LIBUSB)
+		if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+		    set(LIBUSB_PATH "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/debug/lib/libusb-1.0.0.dylib")
+		else()
+		    set(LIBUSB_PATH "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/lib/libusb-1.0.0.dylib")
+		endif()
 	endif()
 
-	if (EXISTS "/usr/local/lib/libMoltenVK.dylib")
-		set(MOLTENVK_PATH "/usr/local/lib/libMoltenVK.dylib")
-	elseif (EXISTS "/opt/homebrew/lib/libMoltenVK.dylib")
-		set(MOLTENVK_PATH "/opt/homebrew/lib/libMoltenVK.dylib")
-	else()
-		message(FATAL_ERROR "failed to find libMoltenVK.dylib")
-	endif ()
+	set(APP_BUNDLE_DIR "$<TARGET_BUNDLE_DIR:CemuBin>")
+	set(FRAMEWORKS_DIR "${APP_BUNDLE_DIR}/Contents/Frameworks")
 
-	add_custom_command (TARGET CemuBin POST_BUILD
-		COMMAND ${CMAKE_COMMAND} ARGS -E copy "${MOLTENVK_PATH}" "${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/Frameworks/libMoltenVK.dylib"
-		COMMAND ${CMAKE_COMMAND} ARGS -E copy "${LIBUSB_PATH}" "${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/Frameworks/libusb-1.0.0.dylib"
-		COMMAND ${CMAKE_COMMAND} ARGS -E copy "${CMAKE_SOURCE_DIR}/src/resource/update.sh" "${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/MacOS/update.sh"
-		COMMAND bash -c "install_name_tool -add_rpath @executable_path/../Frameworks ${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/MacOS/${OUTPUT_NAME}"
-		COMMAND install_name_tool -change @rpath/libusb-1.0.0.dylib @executable_path/../Frameworks/libusb-1.0.0.dylib ${CMAKE_SOURCE_DIR}/bin/${OUTPUT_NAME}.app/Contents/MacOS/${OUTPUT_NAME})
+	if (ENABLE_VULKAN)
+		add_custom_command(TARGET CemuBin POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy 
+				"${MOLTENVK_PATH}"
+				"${FRAMEWORKS_DIR}/libMoltenVK.dylib"
+		)
+	endif()
+
+	if (ENABLE_LIBUSB)
+		add_custom_command(TARGET CemuBin POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy
+				"${LIBUSB_PATH}"
+				"${FRAMEWORKS_DIR}/libusb-1.0.0.dylib"
+		)
+	endif()
+
+	set_target_properties(CemuBin PROPERTIES
+		BUILD_WITH_INSTALL_RPATH TRUE
+		INSTALL_RPATH "@executable_path/../Frameworks"
+	)
+
+	if (ENABLE_LIBUSB)
+		add_custom_command(TARGET CemuBin POST_BUILD
+		COMMAND install_name_tool
+			-change @rpath/libusb-1.0.0.dylib
+				@executable_path/../Frameworks/libusb-1.0.0.dylib
+				"$<TARGET_FILE:CemuBin>"
+		)
+	endif()
 else()
     if(APPLE)
-        find_library(MOLTENVK_LIBRARY
-            NAMES MoltenVK moltenvk libMoltenVK.dylib
-            PATHS /usr/local/lib /opt/homebrew/lib
-        )
-        if(MOLTENVK_LIBRARY)
-            message(STATUS "Found MoltenVK: ${MOLTENVK_LIBRARY}")
-            target_link_libraries(CemuBin PRIVATE ${MOLTENVK_LIBRARY})
-        else()
-            message(WARNING "libMoltenVK.dylib not found")
-        endif()
-        set_target_properties(CemuBin PROPERTIES
-            BUILD_WITH_INSTALL_RPATH TRUE
-            INSTALL_RPATH "/usr/local/lib;/opt/homebrew/lib"
-        )
+		if (ENABLE_VULKAN)
+			find_library(MOLTENVK_LIBRARY
+				NAMES MoltenVK moltenvk libMoltenVK.dylib
+				PATHS /usr/local/lib /opt/homebrew/lib
+			)
+			if(MOLTENVK_LIBRARY)
+				message(STATUS "Found MoltenVK: ${MOLTENVK_LIBRARY}")
+				target_link_libraries(CemuBin PRIVATE ${MOLTENVK_LIBRARY})
+			else()
+				message(WARNING "libMoltenVK.dylib not found")
+			endif()
+			set_target_properties(CemuBin PROPERTIES
+				BUILD_WITH_INSTALL_RPATH TRUE
+				INSTALL_RPATH "/usr/local/lib;/opt/homebrew/lib"
+			)
+		endif()
     endif()
 endif()
 
@@ -170,6 +229,10 @@ set_target_properties(CemuBin PROPERTIES
 	RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../bin/$<1:>"
 	OUTPUT_NAME "${OUTPUT_NAME}"
 )
+
+if(ENABLE_SDL)
+	target_link_libraries(CemuBin PRIVATE SDL3::SDL3)
+endif()
 
 target_link_libraries(CemuBin PRIVATE
 	CemuAudio
