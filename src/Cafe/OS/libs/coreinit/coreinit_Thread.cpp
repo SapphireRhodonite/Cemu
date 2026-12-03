@@ -92,16 +92,15 @@ namespace coreinit
 
 	void SuspendActiveThreads()
 	{
-		if (activeThreadCount == 0)
+		if (s_activeThreads.empty())
 		{
 			return;
 		}
 
 		__OSLockScheduler();
 
-		for (sint32 i = 0; i < activeThreadCount; i++)
+		for (OSThread_t* thread : s_activeThreads)
 		{
-			auto thread = reinterpret_cast<OSThread_t*>(memory_getPointerFromVirtualOffset(activeThread[i]));
 			__OSSuspendThreadNolock(thread);
 		}
 
@@ -110,16 +109,15 @@ namespace coreinit
 
 	void ResumeActiveThreads()
 	{
-		if (activeThreadCount == 0)
+		if (s_activeThreads.empty())
 		{
 			return;
 		}
 
 		__OSLockScheduler();
 
-		for (sint32 i = 0; i < activeThreadCount; i++)
+		for (OSThread_t* thread : s_activeThreads)
 		{
-			auto thread = reinterpret_cast<OSThread_t*>(memory_getPointerFromVirtualOffset(activeThread[i]));
 			__OSResumeThreadInternal(thread, 1);
 		}
 

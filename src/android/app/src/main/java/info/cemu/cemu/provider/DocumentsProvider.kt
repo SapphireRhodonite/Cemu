@@ -62,7 +62,9 @@ class DocumentsProvider : DocumentsProvider() {
         if (parentDocumentId == null || documentId == null) {
             return false
         }
-        return documentId.startsWith(parentDocumentId)
+        return runCatching {
+            getFile(documentId).toPath().startsWith(getFile(parentDocumentId).toPath())
+        }.getOrDefault(false)
     }
 
     @Throws(FileNotFoundException::class)
@@ -229,8 +231,13 @@ class DocumentsProvider : DocumentsProvider() {
         return ParcelFileDescriptor.open(file, accessMode)
     }
 
+    @Throws(FileNotFoundException::class)
     private fun resolve(file: File, other: String): File {
-        return file.toPath().resolve(other).toFile()
+        val resolved = file.toPath().resolve(other).normalize().toFile()
+        if (!resolved.canonicalFile.toPath().startsWith(baseDirectory.canonicalFile.toPath())) {
+            throw FileNotFoundException("$other is outside the root")
+        }
+        return resolved
     }
 
     @Throws(FileNotFoundException::class)

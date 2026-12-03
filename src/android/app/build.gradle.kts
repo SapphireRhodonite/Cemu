@@ -29,14 +29,11 @@ fun String.runCommand(workingDir: File = File(".")): String? {
 
 fun getGitHash(): String? = "git log --format=%h -1".runCommand()?.trim()
 
-val versionMajor: Int? = System.getenv("EMULATOR_VERSION_MAJOR")?.toIntOrNull()
-val versionMinor: Int? = System.getenv("EMULATOR_VERSION_MINOR")?.toIntOrNull()
-
-fun getVersionName(): String {
-    if (versionMajor != null && versionMinor != null)
-        return "$versionMajor.$versionMinor"
-    return "0.5.1"
-}
+val cemuVersionMajor = 2
+val cemuVersionMinor = 6
+val cemuUpstreamCommit = "097020d"
+val watermelonVersion = "0.0.1"
+val watermelonVersionCode = 100
 
 val cemuDataFilesFolder = "../../../bin"
 
@@ -46,11 +43,16 @@ android {
     ndkVersion = "29.0.14206865"
     defaultConfig {
         applicationId = "info.cemu.cemu"
+        providers.gradleProperty("watermelonuApplicationIdSuffix").orNull?.let { applicationIdSuffix = it }
         minSdk = 30
         targetSdk = 35
-        versionName = getVersionName()
-        versionCode = 51
+        versionName = "$cemuVersionMajor.$cemuVersionMinor.$cemuUpstreamCommit-$watermelonVersion"
+        versionCode = watermelonVersionCode
+        buildConfigField("String", "CEMU_VERSION", "\"$cemuVersionMajor.$cemuVersionMinor.0\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     androidResources {
@@ -123,14 +125,14 @@ android {
                     "-DENABLE_WAYLAND=OFF",
                     "-DENABLE_HIDAPI=OFF"
                 )
-                if (versionMajor != null && versionMinor != null) {
-                    arguments.addAll(
-                        arrayOf(
-                            "-DEMULATOR_VERSION_MAJOR=$versionMajor",
-                            "-DEMULATOR_VERSION_MINOR=$versionMinor"
-                        )
+                arguments.addAll(
+                    arrayOf(
+                        "-DEMULATOR_VERSION_MAJOR=$cemuVersionMajor",
+                        "-DEMULATOR_VERSION_MINOR=$cemuVersionMinor",
+                        "-DEMULATOR_VERSION_PATCH=0",
+                        "-DEMULATOR_VERSION_SUFFIX=.$cemuUpstreamCommit-$watermelonVersion"
                     )
-                }
+                )
                 // abiFilters("arm64-v8a", "x86_64")
                 abiFilters("arm64-v8a")
             }

@@ -6,8 +6,8 @@ option(ALLOW_PORTABLE "Allow Cemu to be run in portable mode" ON)
 
 # used by CI script to set version:
 set(EMULATOR_VERSION_MAJOR "0" CACHE STRING "")
-set(EMULATOR_VERSION_MINOR "5" CACHE STRING "")
-set(EMULATOR_VERSION_PATCH "1" CACHE STRING "")
+set(EMULATOR_VERSION_MINOR "0" CACHE STRING "")
+set(EMULATOR_VERSION_PATCH "0" CACHE STRING "")
 
 set(THREADS_PREFER_PTHREAD_FLAG true) # needs to be set before vcpkg
 
@@ -76,6 +76,9 @@ add_compile_definitions($<$<CONFIG:Debug>:CEMU_DEBUG_ASSERT>) # if build type is
 add_definitions(-DEMULATOR_VERSION_MAJOR=${EMULATOR_VERSION_MAJOR})
 add_definitions(-DEMULATOR_VERSION_MINOR=${EMULATOR_VERSION_MINOR})
 add_definitions(-DEMULATOR_VERSION_PATCH=${EMULATOR_VERSION_PATCH})
+if (EMULATOR_VERSION_SUFFIX)
+	add_compile_definitions(EMULATOR_VERSION_SUFFIX="${EMULATOR_VERSION_SUFFIX}")
+endif()
 
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 

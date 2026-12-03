@@ -24,6 +24,14 @@ RendererShaderVk* rectsEmulationGS_generate(LatteDecompilerShader* vertexShader,
 	gsSrc.append("layout(triangle_strip) out;\r\n");
 	gsSrc.append("layout(max_vertices = 4) out;\r\n");
 
+	gsSrc.append("in gl_PerVertex {\r\n");
+	gsSrc.append("vec4 gl_Position;\r\n");
+	gsSrc.append("} gl_in[];\r\n");
+
+	gsSrc.append("out gl_PerVertex {\r\n");
+	gsSrc.append("vec4 gl_Position;\r\n");
+	gsSrc.append("};\r\n");
+
 	// inputs & outputs
 	auto parameterMask = vertexShader->outputParameterMask;
 	for (sint32 f = 0; f < 2; f++)

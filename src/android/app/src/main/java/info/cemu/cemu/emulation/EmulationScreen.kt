@@ -442,21 +442,13 @@ private fun EmulationSurfaces(
     val padTouchListener = remember { CanvasOnTouchListener() }
     val padPresentationTouchListener = remember { CanvasOnTouchListener() }
 
-    val isMainTargetingTV = !sideMenuState.areScreensSwapped
-    val mainTargetDimensions =
-        if (isMainTargetingTV) mainSurfaceDimensions else padSurfaceDimensions
-
-    val isPadTargetingTV = sideMenuState.areScreensSwapped
-    val padTargetDimensions =
-        if (isPadTargetingTV) mainSurfaceDimensions else padSurfaceDimensions
-
     val rotatePresentationTouch = usePadPresentation && sideMenuState.isExternalScreenRotatedLeft
 
-    LaunchedEffect(isPadTargetingTV, padTargetDimensions, rotatePresentationTouch) {
+    LaunchedEffect(padSurfaceDimensions, rotatePresentationTouch) {
         padPresentationTouchListener.updateConfiguration(
-            isTv = isPadTargetingTV,
-            surfaceWidth = padTargetDimensions.width,
-            surfaceHeight = padTargetDimensions.height,
+            isTv = false,
+            surfaceWidth = padSurfaceDimensions.width,
+            surfaceHeight = padSurfaceDimensions.height,
             rotateLeft = rotatePresentationTouch,
         )
     }
@@ -488,9 +480,9 @@ private fun EmulationSurfaces(
             modifier = itemModifier,
             holderCallback = viewModel.mainHolderCallback,
             touchListener = mainTouchListener,
-            touchIsTv = isMainTargetingTV,
-            touchSurfaceWidth = mainTargetDimensions.width,
-            touchSurfaceHeight = mainTargetDimensions.height,
+            touchIsTv = true,
+            touchSurfaceWidth = mainSurfaceDimensions.width,
+            touchSurfaceHeight = mainSurfaceDimensions.height,
             afterInit = { viewModel.initializeEmulation() },
         )
 
@@ -499,9 +491,9 @@ private fun EmulationSurfaces(
                 modifier = itemModifier,
                 holderCallback = viewModel.padHolderCallback,
                 touchListener = padTouchListener,
-                touchIsTv = isPadTargetingTV,
-                touchSurfaceWidth = padTargetDimensions.width,
-                touchSurfaceHeight = padTargetDimensions.height,
+                touchIsTv = false,
+                touchSurfaceWidth = padSurfaceDimensions.width,
+                touchSurfaceHeight = padSurfaceDimensions.height,
             )
         }
     }

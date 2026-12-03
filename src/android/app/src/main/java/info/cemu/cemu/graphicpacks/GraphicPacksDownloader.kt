@@ -59,7 +59,7 @@ class GraphicPacksDownloader(private val client: HttpClient = HttpClient()) {
 
     private suspend fun getUpdateUrl(): String {
         val queryUrl = "https://cemu.info/api2/query_graphicpack_url.php?" +
-                "version=${BuildConfig.VERSION_NAME}" +
+                "version=${BuildConfig.CEMU_VERSION}" +
                 "&t=${Clock.System.now().toEpochMilliseconds()}"
 
         val response = client.get(queryUrl)

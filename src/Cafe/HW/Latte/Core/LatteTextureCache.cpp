@@ -188,16 +188,17 @@ uint32 LatteTexture_CalculateTextureDataHash(LatteTexture* hostTexture)
 #endif
 			else
 			{
-				memRange /= (32 * sizeof(uint64));
-				uint64 h64 = 0;
-				uint64* texDataU64 = (uint64*)texDataU32;
+				uint32 h[8]{};
+				const uint8* readPtr = (const uint8*)texDataU32;
+				memRange /= (288);
 				while (memRange--)
 				{
-					h64 += *texDataU64;
-					h64 = (h64 << 3) | (h64 >> 61);
-					texDataU64 += 32;
+					const uint32* readU32 = (const uint32*)readPtr;
+					for (sint32 i = 0; i < 8; i++)
+						h[i] ^= readU32[i];
+					readPtr += 288;
 				}
-				hashVal = (h64 & 0xFFFFFFFF) + (h64 >> 32);
+				hashVal = h[0] + h[1] + h[2] + h[3] + h[4] + h[5] + h[6] + h[7];
 			}
 		}
 		else

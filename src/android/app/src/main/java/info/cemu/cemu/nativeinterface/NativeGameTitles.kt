@@ -207,6 +207,7 @@ object NativeGameTitles {
     @Keep
     sealed class TitleExistsError {
         data object None : TitleExistsError()
+        @Keep
         data class DifferentType(val oldType: Int, val toInstallType: Int) : TitleExistsError()
         data object SameVersion : TitleExistsError()
         data object NewVersion : TitleExistsError()
