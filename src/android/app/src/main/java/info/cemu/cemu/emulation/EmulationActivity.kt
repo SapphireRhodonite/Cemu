@@ -130,7 +130,7 @@ class EmulationActivity : AppCompatActivity() {
 
         setContent {
             TranslatableContent {
-                ActivityContent {
+                ActivityContent(rindStripe = false) {
                     EmulationScreen(
                         gamePath = gamePath,
                         setMotionSensorEnabled = inputManager::setDeviceMotionEnabled,

@@ -94,6 +94,9 @@ object NativeGameTitles {
     @JvmStatic
     external fun getInstalledGamesTitleIds(): LongArray
 
+    @JvmStatic
+    external fun getBootImage(gameTitleId: Long): IntArray?
+
     @Keep
     data class Game(
         val titleId: Long,

@@ -5,6 +5,7 @@
 
 package info.cemu.cemu.titlemanager
 
+import info.cemu.cemu.common.ui.components.WatermelonRow
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -593,45 +594,27 @@ private fun TitleEntryListItem(
 ) {
     var showDeleteConfirmationDialog by rememberSaveable { mutableStateOf(false) }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-            .padding(8.dp),
-    ) {
-        var showTitleInfo by rememberSaveable { mutableStateOf(false) }
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
+    var showTitleInfo by rememberSaveable { mutableStateOf(false) }
+    val facts = listOf(
+        tr("Title ID") + ": " + formatTitleId(titleEntry.titleId),
+        tr("Version") + ": " + titleEntry.version,
+        tr("Format") + ": " + formatToString(titleEntry.format),
+        tr("Location") + ": " + (if (titleEntry.isInMLC) tr("MLC") else tr("Game paths")),
+    )
+    Column(modifier = Modifier.animateContentSize()) {
+        WatermelonRow(
+            label = titleEntry.name,
+            description = entryTypeToString(titleEntry.type) + " · " + regionToString(titleEntry.region) + " · " + formatToString(titleEntry.format),
+            alwaysShowDescription = true,
+            tvFacts = facts,
+            icon = titleEntryIconRes(titleEntry.type),
+            onClick = { showTitleInfo = !showTitleInfo },
         ) {
-            TitleEntryIcon(titleEntry.type)
-            Text(
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .basicMarquee(iterations = Int.MAX_VALUE)
-                    .weight(1.0f),
-                text = titleEntry.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-            )
             TitleDropDownMenu(
                 titleEntry = titleEntry,
                 onDeleteClicked = { showDeleteConfirmationDialog = true },
                 onCompressClicked = onCompressRequested
             )
-            IconButton(
-                onClick = { showTitleInfo = !showTitleInfo }) {
-                Icon(
-                    modifier = Modifier.rotate(if (showTitleInfo) 180f else 0f),
-                    painter = painterResource(R.drawable.ic_arrow_drop_down),
-                    contentDescription = null
-                )
-            }
         }
         if (showTitleInfo) {
             TitleEntryData(titleEntry)
@@ -762,20 +745,12 @@ private fun getTitleEntryInfo(titleEntry: TitleEntry) = MessageFormat.format(
     entryTypeToString(titleEntry.type)
 )
 
-@Composable
-private fun TitleEntryIcon(entryType: EntryType, modifier: Modifier = Modifier) {
-    val iconId = when (entryType) {
-        EntryType.Base -> R.drawable.ic_controller
-        EntryType.Update -> R.drawable.ic_upgrade
-        EntryType.Dlc -> R.drawable.ic_box
-        EntryType.Save -> R.drawable.ic_save
-        EntryType.System -> R.drawable.ic_build
-    }
-    Icon(
-        modifier = modifier,
-        painter = painterResource(iconId),
-        contentDescription = null
-    )
+private fun titleEntryIconRes(entryType: EntryType) = when (entryType) {
+    EntryType.Base -> R.drawable.wmu_pad
+    EntryType.Update -> R.drawable.wmu_upgrade
+    EntryType.Dlc -> R.drawable.wmu_box
+    EntryType.Save -> R.drawable.wmu_save
+    EntryType.System -> R.drawable.wmu_build
 }
 
 @Composable

@@ -1,5 +1,10 @@
 package info.cemu.cemu
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Modifier
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -34,6 +39,8 @@ import info.cemu.cemu.settings.SettingsRoute
 import info.cemu.cemu.settings.settingsNavigation
 import info.cemu.cemu.titlemanager.TitleManagerRoute
 import info.cemu.cemu.titlemanager.titleManagerNavigation
+import info.cemu.cemu.tv.DualScreen
+import info.cemu.cemu.tv.TvActivity
 
 class MainActivity : AppCompatActivity() {
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -56,19 +63,42 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private var dualScreen = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        dualScreen = DualScreen.tvDisplayId(this) != null
+        if (dualScreen) DualScreen.attachMenus(this)
         setContent {
             TranslatableContent {
                 ActivityContent {
-                    MainNav()
+                    Box(modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars)) {
+                        MainNav()
+                    }
                 }
             }
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (dualScreen) DualScreen.showTv(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (dualScreen && !isChangingConfigurations && DualScreen.isMenus(this)) {
+            TvActivity.finishCurrent()
+            DualScreen.hideTv()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        if (dualScreen && isFinishing && DualScreen.isMenus(this)) {
+            TvActivity.finishCurrent()
+            DualScreen.hideTv()
+        }
         NativeSettings.saveSettings()
     }
 

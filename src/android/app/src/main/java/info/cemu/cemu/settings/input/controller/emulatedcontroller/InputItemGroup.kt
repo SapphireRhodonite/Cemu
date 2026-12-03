@@ -1,5 +1,10 @@
 package info.cemu.cemu.settings.input.controller.emulatedcontroller
 
+import info.cemu.cemu.common.ui.components.WatermelonRow
+import info.cemu.cemu.common.ui.components.ValueText
+import info.cemu.cemu.common.ui.components.TvPreview
+import info.cemu.cemu.common.ui.components.LocalTvPreview
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,23 +45,14 @@ fun InputItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick,
-            )
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = buttonName,
-            fontSize = 18.sp,
-        )
-        Text(
-            text = mapping ?: "",
-            fontSize = 16.sp
-        )
+    CompositionLocalProvider(LocalTvPreview provides TvPreview.GamePad(buttonName)) {
+        WatermelonRow(
+            label = buttonName,
+            tvValue = mapping,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        ) {
+            if (mapping != null) ValueText(mapping)
+        }
     }
 }

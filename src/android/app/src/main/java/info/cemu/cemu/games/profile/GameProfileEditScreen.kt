@@ -1,5 +1,11 @@
 package info.cemu.cemu.games.profile
 
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.DeveloperBoard
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -46,6 +52,7 @@ fun GameProfileEditScreen(
         Header(text = game.name)
         Toggle(
             label = tr("Load shared libraries"),
+            icon = Icons.Rounded.Extension,
             description = tr("Load libraries from the cafeLibs directory"),
             initialCheckedState = {
                 NativeGameTitles.isLoadingSharedLibrariesForTitleEnabled(
@@ -60,6 +67,7 @@ fun GameProfileEditScreen(
         )
         Toggle(
             label = tr("Shader multiplication accuracy"),
+            icon = Icons.Rounded.Calculate,
             description = tr("Controls the accuracy of floating point multiplication in shaders"),
             initialCheckedState = {
                 NativeGameTitles.isShaderMultiplicationAccuracyForTitleEnabled(
@@ -74,6 +82,7 @@ fun GameProfileEditScreen(
         )
         SingleSelection(
             label = tr("CPU mode"),
+            icon = Icons.Rounded.Memory,
             initialChoice = { NativeGameTitles.getCpuModeForTitle(titleId) },
             choices = listOf(
                 NativeGameTitles.CPUMode.SINGLECOREINTERPRETER,
@@ -85,6 +94,7 @@ fun GameProfileEditScreen(
             onChoiceChanged = { cpuMode -> NativeGameTitles.setCpuModeForTitle(titleId, cpuMode) })
         SingleSelection(
             label = tr("Thread quantum"),
+            icon = Icons.Rounded.Timer,
             initialChoice = { NativeGameTitles.getThreadQuantumForTitle(titleId) },
             choices = NativeGameTitles.THREAD_QUANTUM_VALUES,
             choiceToString = { it.toString() },
@@ -94,6 +104,7 @@ fun GameProfileEditScreen(
         if (supportsLoadingCustomDrivers) {
             SingleSelection(
                 label = tr("Custom driver"),
+                icon = Icons.Rounded.DeveloperBoard,
                 choice = selectedDriverSetting,
                 choices = driverSettingChoices,
                 choiceToString = ::customDriverSettingChoiceToString,

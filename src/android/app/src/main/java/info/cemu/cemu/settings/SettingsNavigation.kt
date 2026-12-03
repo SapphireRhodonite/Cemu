@@ -1,6 +1,13 @@
 package info.cemu.cemu.settings
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
+import info.cemu.cemu.common.ui.components.LocalSettingsRail
+import info.cemu.cemu.common.ui.components.SettingsRail
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
@@ -77,9 +84,53 @@ private object SettingsRoutes {
     object AccountSettingsScreenRoute
 }
 
+private fun navigateToCategory(navController: NavHostController, index: Int) {
+    val route: Any = when (index) {
+        0 -> SettingsRoutes.GeneralSettings
+        1 -> SettingsRoutes.InputSettingsRoute
+        2 -> SettingsRoutes.GraphicsSettingsScreenRoute
+        3 -> SettingsRoutes.AudioSettingsScreenRoute
+        4 -> SettingsRoutes.OverlaySettingsScreenRoute
+        5 -> SettingsRoutes.EmulatedUSBDevicesSettingsScreenRoute
+        else -> SettingsRoutes.AccountSettingsScreenRoute
+    }
+    navController.navigate(route) {
+        popUpTo(SettingsRoute)
+        launchSingleTop = true
+    }
+}
+
+private inline fun <reified T : Any> NavGraphBuilder.railComposable(
+    navController: NavHostController,
+    rail: Int,
+    isRoot: Boolean = false,
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) {
+    composable<T> { entry ->
+        CompositionLocalProvider(
+            LocalSettingsRail provides SettingsRail(
+                selected = rail,
+                isRoot = isRoot,
+                onSelect = { navigateToCategory(navController, it) },
+                exit = { navController.popBackStack(SettingsRoute, inclusive = true) },
+            )
+        ) {
+            content(entry)
+        }
+    }
+}
+
 fun NavGraphBuilder.settingsNavigation(navController: NavHostController) {
     navigation<SettingsRoute>(startDestination = SettingsRoutes.SettingsHomeScreenRoute) {
         composable<SettingsRoutes.SettingsHomeScreenRoute> {
+            if (LocalConfiguration.current.screenWidthDp >= 700) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(SettingsRoutes.GeneralSettings) {
+                        popUpTo(SettingsRoutes.SettingsHomeScreenRoute) { inclusive = true }
+                    }
+                }
+                return@composable
+            }
             SettingsHomeScreen(
                 navigateBack = { navController.popBackStack() },
                 goToGeneralSettings = { navController.navigate(SettingsRoutes.GeneralSettings) },
@@ -91,12 +142,12 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController) {
                 goToEmulatedUSBDevicesSettings = { navController.navigate(SettingsRoutes.EmulatedUSBDevicesSettingsScreenRoute) },
             )
         }
-        composable<SettingsRoutes.AudioSettingsScreenRoute> {
+        railComposable<SettingsRoutes.AudioSettingsScreenRoute>(navController, 3, isRoot = true) {
             AudioSettingsScreen(
                 navigateBack = { navController.popBackStack() },
             )
         }
-        composable<SettingsRoutes.GraphicsSettingsScreenRoute> {
+        railComposable<SettingsRoutes.GraphicsSettingsScreenRoute>(navController, 2, isRoot = true) {
             GraphicsSettingsScreen(
                 navigateBack = { navController.popBackStack() },
                 goToCustomDriversSettings = {
@@ -104,23 +155,23 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController) {
                 }
             )
         }
-        composable<SettingsRoutes.CustomDriversScreenRoute> {
+        railComposable<SettingsRoutes.CustomDriversScreenRoute>(navController, 2) {
             CustomDriversScreen(
                 navigateBack = { navController.popBackStack() },
             )
         }
-        composable<SettingsRoutes.OverlaySettingsScreenRoute> {
+        railComposable<SettingsRoutes.OverlaySettingsScreenRoute>(navController, 4, isRoot = true) {
             OverlaySettingsScreen(
                 navigateBack = { navController.popBackStack() },
             )
         }
-        composable<SettingsRoutes.EmulatedUSBDevicesSettingsScreenRoute> {
+        railComposable<SettingsRoutes.EmulatedUSBDevicesSettingsScreenRoute>(navController, 5, isRoot = true) {
             EmulatedUSBDevicesSettingsScreen(
                 navigateBack = { navController.popBackStack() },
             )
         }
         navigation<SettingsRoutes.InputSettingsRoute>(startDestination = SettingsRoutes.InputSettingsScreenRoute) {
-            composable<SettingsRoutes.ControllerInputSettingsScreenRoute> { navBackStackEntry ->
+            railComposable<SettingsRoutes.ControllerInputSettingsScreenRoute>(navController, 1) { navBackStackEntry ->
                 val controllerIndex =
                     navBackStackEntry.toRoute<SettingsRoutes.ControllerInputSettingsScreenRoute>().index
                 ControllerInputSettingsScreen(
@@ -129,25 +180,25 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController) {
                 )
             }
 
-            composable<SettingsRoutes.HotkeySettingsScreenRoute> {
+            railComposable<SettingsRoutes.HotkeySettingsScreenRoute>(navController, 1) {
                 HotkeySettingsScreen(
                     navigateBack = { navController.popBackStack() }
                 )
             }
 
-            composable<SettingsRoutes.InputOverlaySettingsScreenRoute> {
+            railComposable<SettingsRoutes.InputOverlaySettingsScreenRoute>(navController, 1) {
                 InputOverlaySettingsScreen(
                     navigateBack = { navController.popBackStack() }
                 )
             }
 
-            composable<SettingsRoutes.DeviceInputSettingsScreenRoute> {
+            railComposable<SettingsRoutes.DeviceInputSettingsScreenRoute>(navController, 1) {
                 DeviceInputSettingsScreen(
                     navigateBack = { navController.popBackStack() }
                 )
             }
 
-            composable<SettingsRoutes.InputSettingsScreenRoute> {
+            railComposable<SettingsRoutes.InputSettingsScreenRoute>(navController, 1, isRoot = true) {
                 InputSettingsScreen(
                     navigateBack = { navController.popBackStack() },
                     goToHotkeySettings = {
@@ -170,26 +221,26 @@ fun NavGraphBuilder.settingsNavigation(navController: NavHostController) {
             }
         }
         navigation<SettingsRoutes.GeneralSettings>(startDestination = SettingsRoutes.GeneralSettingsScreenRoute) {
-            composable<SettingsRoutes.GeneralSettingsScreenRoute> {
+            railComposable<SettingsRoutes.GeneralSettingsScreenRoute>(navController, 0, isRoot = true) {
                 GeneralSettingsScreen(
                     navigateBack = { navController.popBackStack() },
                     goToGamePathsSettings = { navController.navigate(SettingsRoutes.GamePathsScreenRoute) },
                     goToDataStorageSettings = { navController.navigate(SettingsRoutes.DataStorageSettingsScreenRoute) },
                 )
             }
-            composable<SettingsRoutes.GamePathsScreenRoute> {
+            railComposable<SettingsRoutes.GamePathsScreenRoute>(navController, 0) {
                 GamePathsScreen(
                     navigateBack = { navController.popBackStack() },
                 )
             }
-            composable<SettingsRoutes.DataStorageSettingsScreenRoute> {
+            railComposable<SettingsRoutes.DataStorageSettingsScreenRoute>(navController, 0) {
                 DataStorageSettingsScreen(
                     navigateBack = { navController.popBackStack() },
                 )
             }
         }
 
-        composable<SettingsRoutes.AccountSettingsScreenRoute> {
+        railComposable<SettingsRoutes.AccountSettingsScreenRoute>(navController, 6, isRoot = true) {
             AccountSettingsScreen(
                 navigateBack = { navController.popBackStack() },
             )

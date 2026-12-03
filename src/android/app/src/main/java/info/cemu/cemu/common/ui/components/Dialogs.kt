@@ -1,5 +1,7 @@
 package info.cemu.cemu.common.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,19 +10,17 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import info.cemu.cemu.common.ui.localization.tr
+import info.cemu.cemu.common.ui.theme.Watermelon
 
 @Composable
 fun GenericDialog(
@@ -30,21 +30,24 @@ fun GenericDialog(
     buttons: @Composable ColumnScope.() -> Unit = { DefaultDialogButtons(onDismissRequest) },
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = Watermelon.colors
     Dialog(onDismissRequest = onDismissRequest) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = modifier,
-            shape = RoundedCornerShape(16.dp),
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(colors.bg)
+                .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                .padding(top = 18.dp, bottom = 12.dp),
         ) {
             Text(
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
                 text = title,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = colors.ink,
             )
 
             content()
-
-            HorizontalDivider()
 
             buttons()
         }
@@ -69,7 +72,7 @@ fun ScrollableDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp, horizontal = 16.dp)
+                .padding(vertical = 4.dp, horizontal = 12.dp)
                 .weight(weight = 1.0f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
@@ -80,12 +83,12 @@ fun ScrollableDialog(
 
 @Composable
 private fun ColumnScope.DefaultDialogButtons(onDismissRequest: () -> Unit) {
-    TextButton(
+    PillButton(
+        label = tr("Cancel"),
+        key = "B",
         onClick = onDismissRequest,
         modifier = Modifier
-            .padding(8.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             .align(Alignment.End),
-    ) {
-        Text(tr("Cancel"))
-    }
+    )
 }

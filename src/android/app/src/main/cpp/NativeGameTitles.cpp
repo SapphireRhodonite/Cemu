@@ -6,6 +6,7 @@
 #include "WuaConverter.h"
 #include "CompressTitleCallbacks.h"
 #include "config/ActiveSettings.h"
+#include "Cafe/Filesystem/fsc.h"
 
 namespace NativeGameTitles
 {
@@ -617,4 +618,30 @@ Java_info_cemu_cemu_nativeinterface_NativeGameTitles_cancelTitleCompression([[ma
 	if (NativeGameTitles::g_wuaConverter == nullptr)
 		return;
 	NativeGameTitles::g_wuaConverter.reset();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jintArray JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeGameTitles_getBootImage(JNIEnv* env, [[maybe_unused]] jclass clazz, jlong game_title_id)
+{
+	TitleInfo titleInfo;
+	if (!CafeTitleList::GetFirstByTitleId(game_title_id, titleInfo))
+		return nullptr;
+	std::string tempMountPath = TitleInfo::GetUniqueTempMountingPath();
+	if (!titleInfo.Mount(tempMountPath, "", FSC_PRIORITY_BASE))
+		return nullptr;
+	auto tgaData = fsc_extractFile((tempMountPath + "/meta/bootTvTex.tga").c_str());
+	titleInfo.Unmount(tempMountPath);
+	if (!tgaData || tgaData->size() <= 16)
+		return nullptr;
+	Image image(tgaData.value());
+	if (!image.IsOk())
+		return nullptr;
+	const jsize pixelCount = image.width * image.height;
+	jintArray result = env->NewIntArray(pixelCount + 2);
+	if (result == nullptr)
+		return nullptr;
+	const jint size[2] = {image.width, image.height};
+	env->SetIntArrayRegion(result, 0, 2, size);
+	env->SetIntArrayRegion(result, 2, pixelCount, image.colors);
+	return result;
 }

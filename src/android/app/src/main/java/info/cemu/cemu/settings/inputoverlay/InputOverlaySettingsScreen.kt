@@ -1,5 +1,14 @@
 package info.cemu.cemu.settings.inputoverlay
 
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.Icons
+import info.cemu.cemu.common.ui.components.TvPreview
+import info.cemu.cemu.common.ui.components.LocalTvPreview
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,6 +35,7 @@ fun InputOverlaySettingsScreen(
     fun VisibleInputToggle(inputName: String, input: OverlayInputConfig) {
         Toggle(
             label = inputName,
+            icon = Icons.Rounded.Visibility,
             checked = overlaySettings.inputVisibilityMap[input] ?: true,
             onCheckedChanged = { viewModel.setInputVisibility(input, it) }
         )
@@ -35,62 +45,68 @@ fun InputOverlaySettingsScreen(
         appBarText = tr("Input overlay settings"),
         navigateBack = navigateBack
     ) {
-        Toggle(
-            label = tr("Input overlay"),
-            description = tr("Enable input overlay"),
-            checked = overlaySettings.isOverlayEnabled,
-            onCheckedChanged = { viewModel.setOverlayEnabled(it) }
-        )
+        CompositionLocalProvider(LocalTvPreview provides TvPreview.InputOverlay(overlaySettings.alpha)) {
+            Toggle(
+                label = tr("Input overlay"),
+                icon = Icons.Rounded.TouchApp,
+                description = tr("Enable input overlay"),
+                checked = overlaySettings.isOverlayEnabled,
+                onCheckedChanged = { viewModel.setOverlayEnabled(it) }
+            )
 
-        Toggle(
-            label = tr("Vibrate"),
-            description = tr("Enable vibrate on touch"),
-            checked = overlaySettings.isVibrateOnTouchEnabled,
-            onCheckedChanged = { viewModel.setVibrateOnTouch(it) }
-        )
+            Toggle(
+                label = tr("Vibrate"),
+                icon = Icons.Rounded.Vibration,
+                description = tr("Enable vibrate on touch"),
+                checked = overlaySettings.isVibrateOnTouchEnabled,
+                onCheckedChanged = { viewModel.setVibrateOnTouch(it) }
+            )
 
-        Slider(
-            label = tr("Inputs opacity"),
-            value = overlaySettings.alpha,
-            valueFrom = 0,
-            steps = 16,
-            valueTo = 255,
-            onValueChange = { viewModel.setAlpha(it) },
-            labelFormatter = { it.toString() },
-        )
+            Slider(
+                label = tr("Inputs opacity"),
+                icon = Icons.Rounded.Opacity,
+                value = overlaySettings.alpha,
+                valueFrom = 0,
+                steps = 16,
+                valueTo = 255,
+                onValueChange = { viewModel.setAlpha(it) },
+                labelFormatter = { it.toString() },
+            )
 
-        SingleSelection(
-            label = tr("Overlay controller"),
-            choice = overlaySettings.controllerIndex,
-            choices = ControllerIndexChoices,
-            choiceToString = { tr("Controller {0}", it + 1) },
-            onChoiceChanged = { viewModel.setControllerIndex(it) },
-        )
+            SingleSelection(
+                label = tr("Overlay controller"),
+                icon = Icons.Rounded.Gamepad,
+                choice = overlaySettings.controllerIndex,
+                choices = ControllerIndexChoices,
+                choiceToString = { tr("Controller {0}", it + 1) },
+                onChoiceChanged = { viewModel.setControllerIndex(it) },
+            )
 
-        Header(tr("Visible Inputs"))
+            Header(tr("Visible Inputs"))
 
-        VisibleInputToggle("A", OverlayInputConfig.BUTTON_A)
-        VisibleInputToggle("B", OverlayInputConfig.BUTTON_B)
-        VisibleInputToggle("X", OverlayInputConfig.BUTTON_X)
-        VisibleInputToggle("Y", OverlayInputConfig.BUTTON_Y)
-        VisibleInputToggle("1", OverlayInputConfig.BUTTON_ONE)
-        VisibleInputToggle("2", OverlayInputConfig.BUTTON_TWO)
-        VisibleInputToggle("C", OverlayInputConfig.BUTTON_C)
-        VisibleInputToggle("Z", OverlayInputConfig.BUTTON_Z)
-        VisibleInputToggle(tr("Home"), OverlayInputConfig.BUTTON_HOME)
-        VisibleInputToggle("L", OverlayInputConfig.BUTTON_L)
-        VisibleInputToggle("R", OverlayInputConfig.BUTTON_R)
-        VisibleInputToggle(tr("Left stick click"), OverlayInputConfig.BUTTON_L_STICK_CLICK)
-        VisibleInputToggle(tr("Right stick click"), OverlayInputConfig.BUTTON_R_STICK_CLICK)
-        VisibleInputToggle(tr("Plus"), OverlayInputConfig.BUTTON_PLUS)
-        VisibleInputToggle(tr("Minus"), OverlayInputConfig.BUTTON_MINUS)
-        VisibleInputToggle("ZL", OverlayInputConfig.BUTTON_ZL)
-        VisibleInputToggle("ZR", OverlayInputConfig.BUTTON_ZR)
-        VisibleInputToggle(tr("Blow mic"), OverlayInputConfig.BUTTON_BLOW_MIC)
+            VisibleInputToggle("A", OverlayInputConfig.BUTTON_A)
+            VisibleInputToggle("B", OverlayInputConfig.BUTTON_B)
+            VisibleInputToggle("X", OverlayInputConfig.BUTTON_X)
+            VisibleInputToggle("Y", OverlayInputConfig.BUTTON_Y)
+            VisibleInputToggle("1", OverlayInputConfig.BUTTON_ONE)
+            VisibleInputToggle("2", OverlayInputConfig.BUTTON_TWO)
+            VisibleInputToggle("C", OverlayInputConfig.BUTTON_C)
+            VisibleInputToggle("Z", OverlayInputConfig.BUTTON_Z)
+            VisibleInputToggle(tr("Home"), OverlayInputConfig.BUTTON_HOME)
+            VisibleInputToggle("L", OverlayInputConfig.BUTTON_L)
+            VisibleInputToggle("R", OverlayInputConfig.BUTTON_R)
+            VisibleInputToggle(tr("Left stick click"), OverlayInputConfig.BUTTON_L_STICK_CLICK)
+            VisibleInputToggle(tr("Right stick click"), OverlayInputConfig.BUTTON_R_STICK_CLICK)
+            VisibleInputToggle(tr("Plus"), OverlayInputConfig.BUTTON_PLUS)
+            VisibleInputToggle(tr("Minus"), OverlayInputConfig.BUTTON_MINUS)
+            VisibleInputToggle("ZL", OverlayInputConfig.BUTTON_ZL)
+            VisibleInputToggle("ZR", OverlayInputConfig.BUTTON_ZR)
+            VisibleInputToggle(tr("Blow mic"), OverlayInputConfig.BUTTON_BLOW_MIC)
 
-        VisibleInputToggle(tr("Left joystick"), OverlayInputConfig.JOYSTICK_LEFT)
-        VisibleInputToggle(tr("Right joystick"), OverlayInputConfig.JOYSTICK_RIGHT)
+            VisibleInputToggle(tr("Left joystick"), OverlayInputConfig.JOYSTICK_LEFT)
+            VisibleInputToggle(tr("Right joystick"), OverlayInputConfig.JOYSTICK_RIGHT)
 
-        VisibleInputToggle(tr("D-pad"), OverlayInputConfig.DPAD)
+            VisibleInputToggle(tr("D-pad"), OverlayInputConfig.DPAD)
+        }
     }
 }

@@ -31,6 +31,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".tv.TvActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.tv" />
+        <activity
             android:name=".emulation.EmulationActivity"
             android:configChanges="orientation|screenSize"
             android:exported="true"

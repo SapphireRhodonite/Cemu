@@ -1,56 +1,41 @@
 package info.cemu.cemu.common.ui.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import info.cemu.cemu.R
+import info.cemu.cemu.common.ui.theme.Watermelon
 
 @Composable
 fun Button(
     label: String,
     description: String? = null,
     enabled: Boolean = true,
+    @DrawableRes icon: Int? = null,
+    value: String? = null,
+    iconVector: ImageVector? = null,
     onClick: () -> Unit = {},
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ),
+    WatermelonRow(
+        label = label,
+        description = description,
+        tvValue = value,
+        icon = icon,
+        iconVector = iconVector,
         enabled = enabled,
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-        ) {
-            Text(
-                modifier = Modifier,
-                text = label,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (description != null) {
-                Text(
-                    modifier = Modifier.padding(top = 8.dp),
-                    color = LocalContentColor.current.copy(alpha = 0.6f),
-                    text = description,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
+        if (value != null) MetaText(value)
+        Icon(
+            painter = painterResource(R.drawable.wmu_chevron),
+            contentDescription = null,
+            tint = Watermelon.colors.ink3,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }

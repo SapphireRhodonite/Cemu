@@ -2,6 +2,10 @@
 
 package info.cemu.cemu.settings.account
 
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.Icons
+import info.cemu.cemu.common.ui.components.PillButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,6 +93,7 @@ fun AccountSettingsScreen(
     ) {
         SingleSelection(
             label = tr("Active account"),
+            icon = Icons.Rounded.AccountCircle,
             choice = activeAccount,
             choices = accounts,
             choiceToString = { String.format("%s (%x)", it.miiName, it.persistentId) },
@@ -97,23 +102,27 @@ fun AccountSettingsScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            PillButton(
+                label = tr("Create"),
+                primary = true,
+                icon = R.drawable.wmu_plus,
                 enabled = accounts.size < MAX_ACCOUNT_COUNT,
-                onClick = { showCreateAccountDialog = true }) {
-                Text(tr("Create"))
-            }
+                onClick = { showCreateAccountDialog = true },
+            )
 
-            OutlinedButton(
+            PillButton(
+                label = tr("Delete"),
+                icon = R.drawable.wmu_trash,
                 enabled = accounts.size > MIN_ACCOUNT_COUNT,
-                onClick = { showDeleteAccountDialog = true }) {
-                Text(tr("Delete"))
-            }
+                onClick = { showDeleteAccountDialog = true },
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         SingleSelection(
             label = tr("Network service") + " (${activeAccount.miiName})",
+            icon = Icons.Rounded.Public,
             enabled = onlineFullyValid,
             choice = if (onlineFullyValid) activeAccountData.networkService else NetworkService.OFFLINE,
             choiceToString = { networkServiceToString(it) },
@@ -207,13 +216,14 @@ private fun OnlinePlayRequirements(
     }
 
     if (!onlineFullyValid) {
-        Button(
+        PillButton(
+            label = tr("Show online status"),
+            icon = R.drawable.wmu_info,
             onClick = {
                 onlineValidationErrors = onGetOnlineValidationErrors()
-            }, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp, start = 8.dp, end = 8.dp)
-        ) {
-            Text(tr("Show online status"))
-        }
+            },
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp, start = 8.dp, end = 8.dp),
+        )
     }
 
     OnlineTutorial()

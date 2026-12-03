@@ -1,5 +1,27 @@
 package info.cemu.cemu.settings.storage
 
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.Icons
+import info.cemu.cemu.common.ui.theme.Watermelon
+import info.cemu.cemu.R
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,53 +75,66 @@ fun DataStorageSettingsScreen(
         appBarText = tr("Data storage"),
         navigateBack = navigateBack,
     ) {
-        InfoLabel(label = "Status", value = uiState.storageStatus)
-        InfoLabel(label = "Current storage", value = uiState.activeLocation)
-        uiState.configuredLocation?.let { InfoLabel(label = "Storage after restart", value = it) }
-        uiState.customRootUri?.let { InfoLabel(label = "Custom folder", value = it) }
-        InfoLabel(label = "Save sync", value = uiState.saveSyncSummary)
-        InfoLabel(label = "Manual data sync", value = uiState.manualSyncSummary)
-        InfoLabel(label = "Last save sync", value = uiState.lastSaveSync)
-        InfoLabel(label = "Last manual sync", value = uiState.lastManualSync)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .background(Watermelon.colors.surf, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            InfoLabel(label = "Status", value = uiState.storageStatus)
+            InfoLabel(label = "Current storage", value = uiState.activeLocation)
+            uiState.configuredLocation?.let { InfoLabel(label = "Storage after restart", value = it) }
+            uiState.customRootUri?.let { InfoLabel(label = "Custom folder", value = it) }
+            InfoLabel(label = "Save sync", value = uiState.saveSyncSummary)
+            InfoLabel(label = "Manual data sync", value = uiState.manualSyncSummary)
+            InfoLabel(label = "Last save sync", value = uiState.lastSaveSync)
+            InfoLabel(label = "Last manual sync", value = uiState.lastManualSync)
+        }
 
         if (uiState.restartRequiredForStorage) {
-            Text(
-                text = tr("Restart Cemu to activate the configured storage location."),
-                modifier = Modifier.padding(8.dp),
-            )
+            StorageBanner(tr("Restart Cemu to activate the configured storage location."), warning = true)
         }
 
         if (uiState.isSaveMirrorDirty) {
-            Text(
-                text = tr("Unsynced save changes"),
-                modifier = Modifier.padding(8.dp),
-            )
+            StorageBanner(tr("Unsynced save changes"), warning = true)
         }
 
         if (uiState.isEmulationRunning) {
-            Text(
-                text = tr("Close emulation before changing data storage or importing manual data."),
-                modifier = Modifier.padding(8.dp),
-            )
+            StorageBanner(tr("Close emulation before changing data storage or importing manual data."), warning = true)
         }
 
         if (uiState.isWorking) {
-            uiState.workingMessage?.let {
-                Text(text = tr(it), modifier = Modifier.padding(8.dp))
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Watermelon.colors.surf, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+            ) {
+                uiState.workingMessage?.let {
+                    Text(text = tr(it), fontWeight = FontWeight.Bold, color = Watermelon.colors.ink)
+                }
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Watermelon.colors.fill,
+                    trackColor = Watermelon.colors.edge,
+                )
             }
-            LinearProgressIndicator(modifier = Modifier.padding(8.dp))
         }
 
         uiState.message?.let {
-            Text(text = tr(it), modifier = Modifier.padding(8.dp))
+            StorageBanner(tr(it), warning = false)
         }
 
         uiState.error?.let {
-            Text(text = tr(it), modifier = Modifier.padding(8.dp))
+            StorageBanner(tr(it), warning = true)
         }
 
         Button(
             label = tr("Choose custom root"),
+            iconVector = Icons.Rounded.FolderOpen,
             description = tr("Choose a folder for portable Cemu data. Game saves sync automatically; other data syncs manually."),
             enabled = !isBlocked,
             onClick = {
@@ -110,6 +145,7 @@ fun DataStorageSettingsScreen(
         if (hasCustomRoot) {
             Button(
                 label = tr("Sync saves now"),
+                iconVector = Icons.Rounded.Sync,
                 description = tr("Copy the latest game saves to the custom folder."),
                 enabled = !uiState.isWorking,
                 onClick = {
@@ -119,6 +155,7 @@ fun DataStorageSettingsScreen(
 
             Button(
                 label = tr("Import saves from custom root"),
+                iconVector = Icons.Rounded.Download,
                 description = tr("Copy game saves from the custom folder into Cemu."),
                 enabled = !isBlocked,
                 onClick = {
@@ -128,6 +165,7 @@ fun DataStorageSettingsScreen(
 
             Button(
                 label = tr("Export manual data"),
+                iconVector = Icons.Rounded.Upload,
                 description = tr("Copy settings, controller profiles, and keys to the custom folder. Saves, games, updates, graphic packs, logs, and shader cache are not copied."),
                 enabled = !isBlocked,
                 onClick = {
@@ -137,6 +175,7 @@ fun DataStorageSettingsScreen(
 
             Button(
                 label = tr("Import manual data"),
+                iconVector = Icons.Rounded.FileDownload,
                 description = tr("Copy settings, controller profiles, and keys from the custom folder. Saves, games, updates, graphic packs, logs, and shader cache are not copied."),
                 enabled = !isBlocked,
                 onClick = {
@@ -148,6 +187,7 @@ fun DataStorageSettingsScreen(
         if (hasCustomRoot) {
             Button(
                 label = tr("Use default app storage"),
+                iconVector = Icons.Rounded.Restore,
                 description = tr("Migrate data back to default app-specific storage. Restart Cemu after migration."),
                 enabled = !isBlocked,
                 onClick = {
@@ -159,6 +199,7 @@ fun DataStorageSettingsScreen(
         uiState.pendingDeleteRootPath?.let { pendingDeletePath ->
             Button(
                 label = tr("Delete previous data location"),
+                iconVector = Icons.Rounded.DeleteSweep,
                 description = pendingDeletePath,
                 enabled = !isBlocked,
                 onClick = {
@@ -252,12 +293,29 @@ fun DataStorageSettingsScreen(
 
 @Composable
 private fun InfoLabel(label: String, value: String) {
-    Text(
-        text = tr(label),
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-    Text(
-        text = value,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = tr(label), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Watermelon.colors.ink3)
+        Text(text = value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Watermelon.colors.ink)
+    }
+}
+
+@Composable
+private fun StorageBanner(text: String, warning: Boolean) {
+    val colors = Watermelon.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (warning) colors.warnSoft else colors.greenSoft, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(if (warning) R.drawable.wmu_warn else R.drawable.wmu_check),
+            contentDescription = null,
+            tint = if (warning) colors.warn else colors.greenText,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = if (warning) colors.warn else colors.greenText)
+    }
 }

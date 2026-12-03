@@ -1,5 +1,13 @@
 package info.cemu.cemu.settings.input.controller
 
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.CenterFocusWeak
+import androidx.compose.material.icons.Icons
+import info.cemu.cemu.common.ui.components.PillButton
 import android.os.VibrationEffect
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -123,6 +131,7 @@ fun ControllerInputSettingsScreen(
         SingleSelection(
             isChoiceEnabled = viewModel::isControllerTypeAllowed,
             label = tr("Emulated controller"),
+            icon = Icons.Rounded.SportsEsports,
             initialChoice = { controllerType },
             choices = listOf(
                 EmulatedControllerType.DISABLED,
@@ -142,17 +151,19 @@ fun ControllerInputSettingsScreen(
         Row(
             modifier = Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(onClick = {
-                refreshControllers { showMapAllInputsDialog = true }
-            }) {
-                Text(tr("Setup all inputs"))
-            }
+            PillButton(
+                label = tr("Setup all inputs"),
+                icon = R.drawable.wmu_pad,
+                small = true,
+                onClick = { refreshControllers { showMapAllInputsDialog = true } },
+            )
 
-            Button(onClick = {
-                refreshControllers { showControllerSettingsDialog = true }
-            }) {
-                Text(tr("Controller settings"))
-            }
+            PillButton(
+                label = tr("Controller settings"),
+                icon = R.drawable.wmu_sliders,
+                small = true,
+                onClick = { refreshControllers { showControllerSettingsDialog = true } },
+            )
         }
 
 
@@ -271,6 +282,7 @@ private fun ControllerSettingsDialog(
             ) {
                 SingleSelection(
                     label = tr("Controller"),
+                    icon = Icons.Rounded.Gamepad,
                     choice = activeController?.controller,
                     choices = controllers,
                     choiceToString = { it?.name ?: "" },
@@ -284,6 +296,7 @@ private fun ControllerSettingsDialog(
 
                 Toggle(
                     label = tr("Use motion"),
+                    icon = Icons.Rounded.ScreenRotation,
                     checked = settings.motion && canUseMotion,
                     onCheckedChanged = { updateSettings(settings.copy(motion = it)) },
                     enabled = canUseMotion,
@@ -296,6 +309,7 @@ private fun ControllerSettingsDialog(
 
                 Slider(
                     label = tr("Rumble"),
+                    icon = Icons.Rounded.Vibration,
                     enabled = controller.hasRumble,
                     value = (settings.rumble * 100f).fastRoundToInt(),
                     valueFrom = 0,
@@ -348,6 +362,7 @@ private fun AxisGroup(
     Header(label)
     Slider(
         label = tr("Deadzone"),
+        icon = Icons.Rounded.CenterFocusWeak,
         value = (values.deadzone * 100f).fastRoundToInt(),
         valueFrom = 0,
         valueTo = 100,
@@ -356,6 +371,7 @@ private fun AxisGroup(
     )
     Slider(
         label = tr("Range"),
+        icon = Icons.Rounded.Straighten,
         value = (values.range * 100f).fastRoundToInt(),
         valueFrom = 50,
         valueTo = 200,

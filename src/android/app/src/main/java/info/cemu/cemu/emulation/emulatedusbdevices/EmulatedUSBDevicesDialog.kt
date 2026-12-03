@@ -1,5 +1,9 @@
 package info.cemu.cemu.emulation.emulatedusbdevices
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import info.cemu.cemu.common.ui.components.WatermelonChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -97,22 +101,20 @@ fun EmulatedUSBDevicesDialog(
                     return@Column
                 }
 
-                PrimaryTabRow(selectedTabIndex = enabledDestinations.indexOf(selectedDestination)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
                     enabledDestinations.forEach { destination ->
-                        Tab(
+                        WatermelonChip(
+                            label = when (destination) {
+                                EmulatedUSBDestination.SKYLANDERS_PORTAL -> tr("Skylanders Portal")
+                                EmulatedUSBDestination.INFINITY_BASE -> tr("Infinity Base")
+                                EmulatedUSBDestination.DIMENSIONS_TOYPAD -> tr("Dimensions Toypad")
+                            },
                             selected = destination == selectedDestination,
                             onClick = { selectedDestination = destination },
-                            text = {
-                                Text(
-                                    text = when (destination) {
-                                        EmulatedUSBDestination.SKYLANDERS_PORTAL -> tr("Skylanders Portal")
-                                        EmulatedUSBDestination.INFINITY_BASE -> tr("Infinity Base")
-                                        EmulatedUSBDestination.DIMENSIONS_TOYPAD -> tr("Dimensions Toypad")
-                                    },
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            })
+                        )
                     }
                 }
 

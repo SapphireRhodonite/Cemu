@@ -1,5 +1,6 @@
 package info.cemu.cemu.about
 
+import info.cemu.cemu.common.ui.components.Wordmark
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -85,10 +86,7 @@ fun AboutCemuScreen(navigateBack: () -> Unit) {
 private fun LazyListScope.aboutCemuSection() {
     item {
         AboutSection {
-            Text(
-                text = stringResource(R.string.app_name),
-                fontSize = 32.sp,
-            )
+            Wordmark(fontSize = 30.sp, logoSize = 40.dp)
             Text(
                 text = tr("Version: {0}", BuildConfig.VERSION_NAME),
                 fontSize = 18.sp,

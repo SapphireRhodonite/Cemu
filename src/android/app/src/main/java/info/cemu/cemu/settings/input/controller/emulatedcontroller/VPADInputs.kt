@@ -1,5 +1,7 @@
 package info.cemu.cemu.settings.input.controller.emulatedcontroller
 
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import info.cemu.cemu.common.ui.components.Toggle
 import info.cemu.cemu.common.ui.localization.tr
@@ -81,6 +83,7 @@ fun VPADInputs(
     )
     Toggle(
         label = tr("Toggle screen"),
+        icon = Icons.Rounded.Splitscreen,
         description = tr("Makes the \"show screen\" button toggle between the TV and gamepad screens"),
         initialCheckedState = { NativeInput.getVPADScreenToggle(controllerIndex) },
         onCheckedChanged = { NativeInput.setVPADScreenToggle(controllerIndex, it) }

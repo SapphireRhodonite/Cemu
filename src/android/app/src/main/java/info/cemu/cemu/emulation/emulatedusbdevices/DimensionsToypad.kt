@@ -1,5 +1,6 @@
 package info.cemu.cemu.emulation.emulatedusbdevices
 
+import info.cemu.cemu.common.ui.theme.Watermelon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -212,7 +213,7 @@ private fun MinifigSlot(
     val isCurrent = index == currentIndex
 
     val borderColor = when {
-        isCurrent -> MaterialTheme.colorScheme.primary
+        isCurrent -> Watermelon.colors.red
         else -> MaterialTheme.colorScheme.outline
     }
 

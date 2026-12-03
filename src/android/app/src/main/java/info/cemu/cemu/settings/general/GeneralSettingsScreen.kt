@@ -1,5 +1,11 @@
 package info.cemu.cemu.settings.general
 
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Splitscreen
+import androidx.compose.material.icons.rounded.SdStorage
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,16 +37,19 @@ fun GeneralSettingsScreen(
     ) {
         Button(
             label = tr("Add game path"),
+            iconVector = Icons.Rounded.CreateNewFolder,
             description = tr("Add the root directory of your game(s). It will scan all directories in it for games"),
             onClick = dropUnlessResumed { goToGamePathsSettings() },
         )
         Button(
             label = tr("Data storage"),
+            iconVector = Icons.Rounded.SdStorage,
             description = tr("Choose where Cemu stores saves, MLC, settings and cache"),
             onClick = dropUnlessResumed { goToDataStorageSettings() },
         )
         SingleSelection(
             label = tr("Language"),
+            icon = Icons.Rounded.Translate,
             choice = guiSettings.language,
             onChoiceChanged = { viewModel.setLanguage(language = it, context) },
             choiceToString = { viewModel.languageToDisplayNameMap[it] ?: it },
@@ -48,6 +57,7 @@ fun GeneralSettingsScreen(
         )
         SingleSelection(
             label = tr("Console language"),
+            icon = Icons.Rounded.Language,
             initialChoice = NativeSettings::getConsoleLanguage,
             onChoiceChanged = NativeSettings::setConsoleLanguage,
             choiceToString = { consoleLanguageToString(it) },
@@ -69,6 +79,7 @@ fun GeneralSettingsScreen(
 
         SingleSelection(
             label = tr("GamePad position"),
+            icon = Icons.Rounded.Splitscreen,
             choice = emulationSettings.gamePadPosition,
             onChoiceChanged = { viewModel.setGamePadPosition(it) },
             choiceToString = { gamePadPositionToString(it) },

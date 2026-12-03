@@ -1,5 +1,8 @@
 package info.cemu.cemu.settings.input.device
 
+import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.Icons
 import android.os.VibrationEffect
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +53,7 @@ fun DeviceInputSettingsScreen(navigateBack: () -> Unit) {
     ) {
         SingleSelection(
             label = tr("Device controller"),
+            icon = Icons.Rounded.Gamepad,
             initialChoice = { NativeInput.getDeviceControllerIndex() },
             choices = ControllerIndexChoices,
             isChoiceEnabled = { !NativeInput.isControllerDisabled(it) },
@@ -81,6 +85,7 @@ fun DeviceInputSettingsScreen(navigateBack: () -> Unit) {
 
         Slider(
             label = tr("Rumble"),
+            icon = Icons.Rounded.Vibration,
             initialValue = { (NativeInput.getDeviceRumble() * 100f).toInt() },
             steps = 19,
             valueFrom = 0,

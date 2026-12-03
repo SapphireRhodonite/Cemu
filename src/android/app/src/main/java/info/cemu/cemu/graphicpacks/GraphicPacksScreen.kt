@@ -2,6 +2,13 @@
 
 package info.cemu.cemu.graphicpacks
 
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import info.cemu.cemu.common.ui.theme.Watermelon
+import info.cemu.cemu.common.ui.components.Toggle
+import info.cemu.cemu.common.ui.components.WatermelonRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -281,27 +288,14 @@ private fun LazyListScope.graphicPackDataSearchItems(
     onClick: (GraphicPackDataNode) -> Unit,
 ) {
     items(nodes) {
-        Row(
-            modifier = Modifier
-                .animateItem()
-                .clickable(onClick = dropUnlessResumed { onClick(it) })
-                .padding(8.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        WatermelonRow(
+            label = it.name ?: "",
+            description = it.path,
+            icon = R.drawable.wmu_package,
+            modifier = Modifier.animateItem(),
+            onClick = dropUnlessResumed { onClick(it) },
         ) {
-            GraphicPackDataListItemIcon(it.enabled)
-            Column {
-                Text(
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    text = it.name ?: "",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                    text = it.path,
-                )
-            }
+            GraphicPackStatus(enabledCount = if (it.enabled) 1 else 0, isPack = true)
         }
     }
 }
@@ -312,22 +306,12 @@ private fun LazyListScope.graphicPackDataNodeItem(
     graphicPackData: GraphicPackData
 ) {
     item {
-        Row(
-            modifier = Modifier.padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(text = tr("Enabled"))
-            Switch(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                checked = graphicPackData.active,
-                onCheckedChange = onSetCurrentGraphicPackActive,
-            )
-        }
-    }
-    item {
-        Text(
-            modifier = Modifier.padding(8.dp),
-            text = graphicPackData.description
+        Toggle(
+            label = tr("Enabled"),
+            icon = Icons.Rounded.PowerSettingsNew,
+            checked = graphicPackData.active,
+            onCheckedChanged = onSetCurrentGraphicPackActive,
+            description = graphicPackData.description,
         )
     }
     items(items = graphicPackData.presets) {
@@ -351,95 +335,38 @@ private fun LazyListScope.graphicPackSectionItems(
     items(
         items = if (installedOnly) nodes.filter { it.titleIdInstalled } else nodes,
     ) {
-        GraphicPackListItem(
-            label = it.name,
-            onClick = dropUnlessResumed { onClick(it) },
+        WatermelonRow(
+            label = it.name ?: "",
+            icon = if (it is GraphicPackSectionNode) R.drawable.wmu_folder else R.drawable.wmu_package,
             modifier = Modifier.animateItem(),
+            onClick = dropUnlessResumed { onClick(it) },
         ) {
             when (it) {
-                is GraphicPackSectionNode -> GraphicPackSectionListItemIcon(it.enabledGraphicPacksCount)
-                is GraphicPackDataNode -> GraphicPackDataListItemIcon(it.enabled)
+                is GraphicPackSectionNode -> GraphicPackStatus(it.enabledGraphicPacksCount, isPack = false)
+                is GraphicPackDataNode -> GraphicPackStatus(if (it.enabled) 1 else 0, isPack = true)
             }
+            Icon(
+                painter = painterResource(R.drawable.wmu_chevron),
+                contentDescription = null,
+                tint = Watermelon.colors.ink3,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun GraphicPackDataListItemIcon(isEnabled: Boolean) {
-    GraphicPackListItemIcon(
-        painter = painterResource(R.drawable.ic_package_2),
-        showExtraInfo = isEnabled,
-    ) {
-        Icon(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                .size(16.dp),
-            painter = painterResource(R.drawable.ic_check),
-            tint = contentColorFor(MaterialTheme.colorScheme.primary),
-            contentDescription = null
-        )
-    }
+private fun GraphicPackStatus(enabledCount: Int, isPack: Boolean) {
+    if (enabledCount <= 0) return
+    val colors = Watermelon.colors
+    Text(
+        text = if (isPack) tr("On") else tr("{0} on", if (enabledCount < 99) enabledCount.toString() else "99+"),
+        modifier = Modifier
+            .background(colors.greenSoft, RoundedCornerShape(11.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        color = colors.greenText,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.ExtraBold,
+    )
 }
 
-@Composable
-private fun GraphicPackSectionListItemIcon(numberOfEnabledPacks: Int) {
-    GraphicPackListItemIcon(
-        painter = painterResource(R.drawable.ic_lists),
-        showExtraInfo = numberOfEnabledPacks > 0,
-    ) {
-        Text(
-            textAlign = TextAlign.Center,
-            text = if (numberOfEnabledPacks < 99) numberOfEnabledPacks.toString() else "99+",
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
-                .padding(horizontal = 2.dp),
-            color = contentColorFor(MaterialTheme.colorScheme.primary),
-        )
-    }
-}
-
-@Composable
-private fun GraphicPackListItemIcon(
-    painter: Painter,
-    showExtraInfo: Boolean,
-    extraInfoContent: @Composable () -> Unit,
-) {
-    Box {
-        Icon(
-            modifier = Modifier.size(28.dp),
-            painter = painter,
-            contentDescription = null
-        )
-        if (showExtraInfo) {
-            Box(modifier = Modifier.align(Alignment.BottomEnd)) {
-                extraInfoContent()
-            }
-        }
-    }
-}
-
-@Composable
-private fun GraphicPackListItem(
-    label: String?,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    icon: @Composable () -> Unit,
-) {
-    Row(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(8.dp)
-            .fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        icon()
-        Text(
-            modifier = Modifier
-                .weight(1.0f)
-                .padding(horizontal = 8.dp),
-            text = label ?: "",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}

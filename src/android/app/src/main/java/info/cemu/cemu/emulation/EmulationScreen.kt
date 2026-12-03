@@ -1,5 +1,17 @@
 package info.cemu.cemu.emulation
 
+import info.cemu.cemu.common.ui.components.PillButton
+import info.cemu.cemu.common.ui.components.BigIcon
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import info.cemu.cemu.common.ui.components.HintBar
+import info.cemu.cemu.common.ui.components.SectionLabel
+import info.cemu.cemu.common.ui.components.WatermelonRow
+import info.cemu.cemu.common.ui.components.WatermelonSwitch
+import info.cemu.cemu.common.ui.components.Wordmark
+import info.cemu.cemu.common.ui.theme.Watermelon
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
@@ -154,13 +166,19 @@ fun EmulationScreen(
         drawerState = drawerState,
         gesturesEnabled = drawerState.isOpen,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = Watermelon.colors.bg,
+                drawerShape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
+                modifier = Modifier.width(340.dp),
+            ) {
                 Column(
                     modifier = Modifier
-                        .padding(horizontal = 8.dp)
-                        .width(IntrinsicSize.Max)
+                        .padding(horizontal = 10.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Box(modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 4.dp)) {
+                        Wordmark(fontSize = 17.sp, logoSize = 24.dp)
+                    }
                     EmulationSideMenuContent(
                         sideMenuState = sideMenuState,
                         updateState = {
@@ -302,120 +320,112 @@ private fun EmulationSideMenuContent(
     onResetInputOverlay: () -> Unit,
     onQuit: () -> Unit,
 ) {
+    SectionLabel(tr("Screens"))
     CheckboxItem(
-        label = tr("Enable motion"),
-        checked = sideMenuState.isMotionEnabled,
-        onCheckedChange = { updateState(sideMenuState.copy(isMotionEnabled = it)) },
-    )
-
-    CheckboxItem(
-        label = tr("Replace TV with PAD"),
-        checked = sideMenuState.isTVReplacedWithPad,
-        onCheckedChange = { updateState(sideMenuState.copy(isTVReplacedWithPad = it)) },
-    )
-
-    CheckboxItem(
-        label = tr("Show PAD"),
+        label = tr("Show GamePad"),
+        icon = R.drawable.wmu_display,
         checked = sideMenuState.isPadVisible,
         onCheckedChange = { updateState(sideMenuState.copy(isPadVisible = it)) },
     )
-
     CheckboxItem(
-        label = tr("External PAD screen"),
+        label = tr("Swap screens"),
+        icon = R.drawable.wmu_swap,
+        checked = sideMenuState.areScreensSwapped,
+        onCheckedChange = { updateState(sideMenuState.copy(areScreensSwapped = it)) },
+    )
+    CheckboxItem(
+        label = tr("GamePad on other screen"),
+        icon = R.drawable.wmu_display,
         checked = sideMenuState.isPadOnExternalDisplay,
         onCheckedChange = { updateState(sideMenuState.copy(isPadOnExternalDisplay = it)) },
         enabled = sideMenuState.isPadVisible,
     )
-
     CheckboxItem(
-        label = tr("Swap screens"),
-        checked = sideMenuState.areScreensSwapped,
-        onCheckedChange = { updateState(sideMenuState.copy(areScreensSwapped = it)) },
-    )
-
-    CheckboxItem(
-        label = tr("Rotate external screen left"),
+        label = tr("Rotate other screen"),
+        icon = R.drawable.wmu_rotate,
         checked = sideMenuState.isExternalScreenRotatedLeft,
         onCheckedChange = { updateState(sideMenuState.copy(isExternalScreenRotatedLeft = it)) },
         enabled = sideMenuState.isPadOnExternalDisplay,
     )
-
-    TextButtonItem(
-        label = tr("Emulated USB Devices"),
-        onClick = onShowEmulatedUSBDevices,
+    CheckboxItem(
+        label = tr("TV shows GamePad"),
+        icon = R.drawable.wmu_display,
+        checked = sideMenuState.isTVReplacedWithPad,
+        onCheckedChange = { updateState(sideMenuState.copy(isTVReplacedWithPad = it)) },
     )
 
+    SectionLabel(tr("Controls"))
     CheckboxItem(
-        label = tr("Show input overlay"),
+        label = tr("Motion"),
+        icon = R.drawable.wmu_motion,
+        checked = sideMenuState.isMotionEnabled,
+        onCheckedChange = { updateState(sideMenuState.copy(isMotionEnabled = it)) },
+    )
+    CheckboxItem(
+        label = tr("Input overlay"),
+        icon = R.drawable.wmu_touch,
         checked = sideMenuState.isInputOverlayVisible,
         onCheckedChange = { updateState(sideMenuState.copy(isInputOverlayVisible = it)) },
     )
-
     TextButtonItem(
         label = tr("Edit inputs"),
+        icon = R.drawable.wmu_move,
         enabled = sideMenuState.isInputOverlayVisible,
         onClick = onEditInputOverlay,
     )
-
     TextButtonItem(
         label = tr("Reset input overlay"),
+        icon = R.drawable.wmu_reset,
         enabled = sideMenuState.isInputOverlayVisible,
         onClick = onResetInputOverlay,
     )
 
+    Spacer(Modifier.height(8.dp))
     TextButtonItem(
-        label = tr("Exit"),
+        label = tr("Emulated USB Devices"),
+        icon = R.drawable.wmu_usb,
+        onClick = onShowEmulatedUSBDevices,
+    )
+    TextButtonItem(
+        label = tr("Exit game"),
+        icon = R.drawable.wmu_exit,
         onClick = onQuit,
     )
+    HintBar(listOf("A" to tr("Select"), "B" to tr("Resume")))
 }
 
 @Composable
 private fun CheckboxItem(
     label: String,
+    @DrawableRes icon: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.6f)
-            .clickable(enabled) { onCheckedChange(!checked) }
-            .padding(8.dp)
-            .minimumInteractiveComponentSize(),
-        verticalAlignment = Alignment.CenterVertically,
+    WatermelonRow(
+        label = label,
+        icon = icon,
+        enabled = enabled,
+        compact = true,
+        onClick = { onCheckedChange(!checked) },
     ) {
-        Text(
-            text = label,
-            modifier = Modifier
-                .padding(end = 8.dp)
-                .weight(1f),
-            fontSize = 16.sp,
-        )
-
-        Checkbox(
-            checked = checked,
-            onCheckedChange = null,
-        )
+        WatermelonSwitch(checked = checked, enabled = enabled)
     }
 }
 
 @Composable
 private fun TextButtonItem(
     label: String,
+    @DrawableRes icon: Int,
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Text(
-        text = label,
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.6f)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(8.dp)
-            .heightIn(min = 48.dp)
-            .wrapContentHeight(align = Alignment.CenterVertically),
-        fontSize = 16.sp,
+    WatermelonRow(
+        label = label,
+        icon = icon,
+        enabled = enabled,
+        compact = true,
+        onClick = onClick,
     )
 }
 
@@ -610,11 +620,13 @@ private fun rememberPadDisplay(activity: Activity): Display? {
 @Composable
 private fun EmulationQuitConfirmationDialog(onQuit: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
-        title = { Text(tr("Exit confirmation")) },
+        icon = { BigIcon(R.drawable.wmu_exit) },
+        title = { Text(tr("Exit game?")) },
         text = { Text(tr("Are you sure you want to exit?")) },
-        confirmButton = { TextButton(onClick = onQuit) { Text(tr("Yes")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("No")) } },
+        confirmButton = { PillButton(label = tr("Exit"), key = "A", primary = true, onClick = onQuit) },
+        dismissButton = { PillButton(label = tr("No"), key = "B", onClick = onDismiss) },
         onDismissRequest = onDismiss,
+        containerColor = Watermelon.colors.bg,
     )
 }
 

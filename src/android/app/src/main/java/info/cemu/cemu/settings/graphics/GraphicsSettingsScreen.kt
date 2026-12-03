@@ -1,5 +1,13 @@
 package info.cemu.cemu.settings.graphics
 
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import info.cemu.cemu.common.ui.components.Button
@@ -28,17 +36,20 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit, goToCustomDriversSettings: 
         if (supportsLoadingCustomDrivers) {
             Button(
                 label = tr("Custom drivers"),
+                iconVector = Icons.Rounded.Memory,
                 onClick = goToCustomDriversSettings
             )
         }
         Toggle(
             label = tr("Async shader compile"),
+            icon = Icons.Rounded.Bolt,
             description = tr("Enables async shader and pipeline compilation. Reduces stutter at the cost of objects not rendering for a short time.\nVulkan only"),
             initialCheckedState = NativeSettings::getAsyncShaderCompile,
             onCheckedChanged = NativeSettings::setAsyncShaderCompile,
         )
         SingleSelection(
             label = tr("VSync"),
+            icon = Icons.Rounded.Sync,
             initialChoice = NativeSettings::getVsyncMode,
             onChoiceChanged = NativeSettings::setVsyncMode,
             choiceToString = { vsyncModeToString(it) },
@@ -50,12 +61,14 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit, goToCustomDriversSettings: 
         )
         Toggle(
             label = tr("Accurate barriers"),
+            icon = Icons.Rounded.Shield,
             description = tr("Disabling the accurate barriers option will lead to flickering graphics but may improve performance. It is highly recommended to leave it turned on"),
             initialCheckedState = NativeSettings::getAccurateBarriers,
             onCheckedChanged = NativeSettings::setAccurateBarriers,
         )
         SingleSelection(
             label = tr("Fullscreen scaling"),
+            icon = Icons.Rounded.AspectRatio,
             initialChoice = NativeSettings::getFullscreenScaling,
             onChoiceChanged = NativeSettings::setFullscreenScaling,
             choiceToString = { fullscreenScalingModeToString(it) },
@@ -66,6 +79,7 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit, goToCustomDriversSettings: 
         )
         SingleSelection(
             label = tr("Upscale filter"),
+            icon = Icons.Rounded.ZoomIn,
             initialChoice = NativeSettings::getUpscalingFilter,
             onChoiceChanged = NativeSettings::setUpscalingFilter,
             choiceToString = { scalingFilterToString(it) },
@@ -73,6 +87,7 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit, goToCustomDriversSettings: 
         )
         SingleSelection(
             label = tr("Downscale filter"),
+            icon = Icons.Rounded.ZoomOut,
             initialChoice = NativeSettings::getDownscalingFilter,
             onChoiceChanged = NativeSettings::setDownscalingFilter,
             choiceToString = { scalingFilterToString(it) },

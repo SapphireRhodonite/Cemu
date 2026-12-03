@@ -1,5 +1,10 @@
 package info.cemu.cemu.settings.input
 
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.dropUnlessResumed
@@ -26,19 +31,23 @@ fun InputSettingsScreen(
     ) {
         Button(
             label = tr("Input overlay settings"),
+            iconVector = Icons.Rounded.TouchApp,
             onClick = dropUnlessResumed { goToInputOverlaySettings() },
         )
         Button(
             label = tr("Device settings"),
+            iconVector = Icons.Rounded.PhoneAndroid,
             onClick = dropUnlessResumed { goToHostInputSettings() },
         )
         Button(
             label = tr("Hotkey settings"),
+            iconVector = Icons.Rounded.Keyboard,
             onClick = dropUnlessResumed { goToHotkeySettings() },
         )
         controllers.forEach { (controllerIndex, controllerEmulatedType) ->
             Button(
                 label = tr("Controller {0}", controllerIndex + 1),
+                iconVector = Icons.Rounded.SportsEsports,
                 description = tr(
                     "Emulated controller: {0}",
                     controllerTypeToString(controllerEmulatedType),
