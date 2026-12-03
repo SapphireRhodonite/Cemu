@@ -217,11 +217,13 @@ void VulkanRenderer::DetermineVendor()
 		m_vendor = GfxVendor::Apple;
 		break;
 	}
+	m_relativeWriteSwitch = properties.properties.vendorID == 0x5143;
 
 	VkDriverId driverId = driverProperties.driverID;
 
 	if(driverId == VK_DRIVER_ID_MESA_RADV || driverId == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA)
 		m_vendor = GfxVendor::Mesa;
+	m_isPanVK = driverId == VK_DRIVER_ID_MESA_PANVK;
 
 	cemuLog_log(LogType::Force, "Using GPU: {}", properties.properties.deviceName);
 
@@ -312,6 +314,12 @@ void VulkanRenderer::GetDeviceFeatures()
 	vkGetPhysicalDeviceFeatures2(m_physicalDevice, &physicalDeviceFeatures2);
 
 	cemuLog_log(LogType::Force, "Vulkan: present_wait extension: {}", (pwf.presentWait && pidf.presentId) ? "supported" : "unsupported");
+	if (!(pwf.presentWait && pidf.presentId))
+		m_featureControl.deviceExtensions.present_wait = false;
+#if BOOST_PLAT_ANDROID
+	if (m_isPanVK)
+		m_featureControl.deviceExtensions.present_wait = false;
+#endif
 	/* Get Vulkan device properties and limits */
 	VkPhysicalDeviceFloatControlsPropertiesKHR pfcp{};
 	prevStruct = nullptr;
@@ -572,6 +580,10 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 		err = vkCreateInstance(&create_info, nullptr, &m_instance);
 	}
 
+#if BOOST_PLAT_ANDROID
+	if (err != VK_SUCCESS && FallBackToSystemVulkan())
+		err = vkCreateInstance(&create_info, nullptr, &m_instance);
+#endif
 	if (err != VK_SUCCESS)
 		throw std::runtime_error(fmt::format("Unable to create a Vulkan instance: {}", err));
 
@@ -682,6 +694,7 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	deviceFeatures.imageCubeArray = VK_TRUE;
 	//moltenVK supports logicOp via private api
 	deviceFeatures.logicOp = deviceFeatures2.features.logicOp;
+	m_featureControl.logicOp = deviceFeatures.logicOp == VK_TRUE;
 	if (!deviceFeatures.logicOp) {
 		cemuLog_log(LogType::Force, "LogicOp not supported by the driver, some rendering issues might occur");
 #if BOOST_OS_MACOS
@@ -918,6 +931,9 @@ VulkanRenderer::~VulkanRenderer()
 	}
 
 	vkDestroyDescriptorPool(m_logicalDevice, m_descriptorPool, nullptr);
+	for (VkDescriptorPool pool : m_extraDescriptorPools)
+		vkDestroyDescriptorPool(m_logicalDevice, pool, nullptr);
+	m_extraDescriptorPools.clear();
 
 	for(auto& i : m_backbufferBlitPipelineCache)
 	{
@@ -2406,10 +2422,10 @@ void VulkanRenderer::WaitCommandBufferFinished(uint64 commandBufferId)
 		WaitForNextFinishedCommandBuffer();
 }
 
-void VulkanRenderer::PipelineCacheSaveThread(size_t cache_size)
+void VulkanRenderer::PipelineCacheSaveThread(size_t cache_size, fs::path filename)
 {
 	SetThreadName("vkDriverPlCache");
-	const auto dir = ActiveSettings::GetCachePath("shaderCache/driver/vk");
+	const auto dir = filename.parent_path();
 	if (!fs::exists(dir))
 	{
 		try
@@ -2422,8 +2438,6 @@ void VulkanRenderer::PipelineCacheSaveThread(size_t cache_size)
 			return;
 		}
 	}
-
-	const auto filename = dir / fmt::format(L"{:016x}.bin", CafeSystem::GetForegroundTitleId());
 
 	while (true)
 	{
@@ -2483,23 +2497,61 @@ void VulkanRenderer::PipelineCacheSaveThread(size_t cache_size)
 	}
 }
 
+static bool PipelineCacheMatchesDevice(const std::vector<uint8_t>& data, const VkPhysicalDeviceProperties& props)
+{
+	if (data.size() < 32)
+		return false;
+	uint32 header[4];
+	memcpy(header, data.data(), sizeof(header));
+	return header[0] >= 32 && header[1] == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && header[2] == props.vendorID && header[3] == props.deviceID &&
+		memcmp(data.data() + 16, props.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+}
+
+static std::vector<uint8_t> ReadWholeFile(const fs::path& path)
+{
+	std::vector<uint8_t> data;
+	auto file = std::ifstream(path, std::ios::in | std::ios::binary | std::ios::ate);
+	if (file.is_open())
+	{
+		data.resize((size_t)file.tellg());
+		file.seekg(0, std::ifstream::beg);
+		file.read((char*)data.data(), data.size());
+	}
+	return data;
+}
+
 void VulkanRenderer::CreatePipelineCache()
 {
-	std::vector<uint8_t> cacheData;
-	const auto dir = ActiveSettings::GetCachePath("shaderCache/driver/vk");
-	if (fs::exists(dir))
+	VkPhysicalDeviceProperties props{};
+	vkGetPhysicalDeviceProperties(m_physicalDevice, &props);
+	std::string driverKey;
+	for (uint8 b : props.pipelineCacheUUID)
+		driverKey += fmt::format("{:02x}", b);
+	driverKey += fmt::format("_{:08x}", props.driverVersion);
+	const auto baseDir = ActiveSettings::GetCachePath("shaderCache/driver/vk");
+	const auto titleFile = fmt::format("{:016x}.bin", CafeSystem::GetForegroundTitleId());
+	const auto filename = baseDir / driverKey / titleFile;
+
+	std::vector<uint8_t> cacheData = ReadWholeFile(filename);
+	if (cacheData.empty())
 	{
-		const auto filename = dir / fmt::format("{:016x}.bin", CafeSystem::GetForegroundTitleId());
-		auto file = std::ifstream(filename, std::ios::in | std::ios::binary | std::ios::ate);
-		if (file.is_open())
+		const auto legacyFile = baseDir / titleFile;
+		std::vector<uint8_t> legacyData = ReadWholeFile(legacyFile);
+		if (PipelineCacheMatchesDevice(legacyData, props))
 		{
-			const size_t fileSize = file.tellg();
-			file.seekg(0, std::ifstream::beg);
-			cacheData.resize(fileSize);
-			file.read((char*)cacheData.data(), cacheData.size());
-			file.close();
+			std::error_code ec;
+			fs::create_directories(filename.parent_path(), ec);
+			fs::rename(legacyFile, filename, ec);
+			cemuLog_log(LogType::Force, "Vulkan: moved the pipeline cache of this driver to {} ({})", driverKey, ec ? ec.message() : "ok");
+			cacheData = std::move(legacyData);
 		}
 	}
+	if (!cacheData.empty() && !PipelineCacheMatchesDevice(cacheData, props))
+	{
+		cemuLog_log(LogType::Force, "Vulkan: pipeline cache was written by another driver, starting empty");
+		cacheData.clear();
+	}
+	cemuLog_log(LogType::Force, "Vulkan: driver pipeline cache {} ({} KB)", driverKey, cacheData.size() / 1024);
 
 	VkPipelineCacheCreateInfo createInfo{};
 	createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
@@ -2521,7 +2573,7 @@ void VulkanRenderer::CreatePipelineCache()
 	size_t cache_size = 0;
 	vkGetPipelineCacheData(m_logicalDevice, m_pipeline_cache, &cache_size, nullptr);
 
-	m_pipeline_cache_save_thread = std::thread(&VulkanRenderer::PipelineCacheSaveThread, this, cache_size);
+	m_pipeline_cache_save_thread = std::thread(&VulkanRenderer::PipelineCacheSaveThread, this, cache_size, filename);
 }
 
 void VulkanRenderer::swapchain_createDescriptorSetLayout()
@@ -2818,6 +2870,11 @@ void VulkanRenderer::GetTextureFormatInfoVK(Latte::E_GX2SURFFMT format, bool isD
 			formatInfoOut->decoder = TextureDecoder_R10_G10_B10_A2_SNORM_To_RGBA16::getInstance();
 			formatInfoOut->isAlternateFormat = true;
 			break;
+		case Latte::E_GX2SURFFMT::A2_B10_G10_R10_UNORM:
+			formatInfoOut->vkImageFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+			formatInfoOut->decoder = TextureDecoder_A2_B10_G10_R10_UNORM_To_A2B10G10R10::getInstance();
+			formatInfoOut->isAlternateFormat = true;
+			break;
 		case Latte::E_GX2SURFFMT::R10_G10_B10_A2_SRGB:
 			//formatInfoOut->vkImageFormat = VK_FORMAT_R16G16B16A16_SNORM; // Vulkan has no uncompressed SRGB format with more than 8 bits per channel
 			//formatInfoOut->decoder = TextureDecoder_R10_G10_B10_A2_SNORM_To_RGBA16::getInstance();
@@ -2908,7 +2965,7 @@ void VulkanRenderer::GetTextureFormatInfoVK(Latte::E_GX2SURFFMT format, bool isD
 			else
 			{
 				formatInfoOut->vkImageFormat = VK_FORMAT_R8_UNORM;
-				formatInfoOut->decoder = TextureDecoder_BC4_To_R8::getInstance();
+				formatInfoOut->decoder = TextureDecoder_BC4_To_R8<decodeBC4Block_UNORM>::getInstance();
 			}
 			break;
 		case Latte::E_GX2SURFFMT::BC4_SNORM:
@@ -2920,7 +2977,7 @@ void VulkanRenderer::GetTextureFormatInfoVK(Latte::E_GX2SURFFMT format, bool isD
 			else
 			{
 				formatInfoOut->vkImageFormat = VK_FORMAT_R8_SNORM;
-				formatInfoOut->decoder = TextureDecoder_BC4_To_R8::getInstance();
+				formatInfoOut->decoder = TextureDecoder_BC4_To_R8<decodeBC4Block_SNORM>::getInstance();
 			}
 			break;
 		case Latte::E_GX2SURFFMT::BC5_UNORM:
@@ -3200,6 +3257,9 @@ bool VulkanRenderer::UpdateSwapchainProperties(bool mainWindow)
 
 void VulkanRenderer::SwapBuffer(bool mainWindow)
 {
+	if (GetChainInfo(mainWindow).swapchainImageIndex == -1 && GetChainInfo(mainWindow).hasPresentedImage)
+		return;
+
 	if(!AcquireNextSwapchainImage(mainWindow))
 		return;
 
@@ -3238,7 +3298,7 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 
 	// if present_wait is available and enabled, add frame markers to present requests
 	// and limit the number of queued present operations
-	if (m_featureControl.deviceExtensions.present_wait && chainInfo.m_maxQueued > 0)
+	if (m_featureControl.deviceExtensions.present_wait && chainInfo.m_maxQueued > 0 && vkWaitForPresentKHR)
 	{
 		presentId.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
 		presentId.swapchainCount = 1;
@@ -3283,6 +3343,8 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 		chainInfo.m_shouldRecreate = true;
 #endif
 
+	if (chainInfo.hasDefinedSwapchainImage)
+		chainInfo.hasPresentedImage = true;
 	chainInfo.hasDefinedSwapchainImage = false;
 
 	chainInfo.swapchainImageIndex = -1;
@@ -3300,6 +3362,13 @@ void VulkanRenderer::NotifyLatteCommandProcessorIdle()
 {
 	if (m_submitOnIdle)
 		SubmitCommandBuffer();
+	if (m_destroyPadSwapchainNextAcquire.test())
+	{
+		if (GetChainInfoPtr(false))
+			RecreateSwapchain(false, true);
+		m_destroyPadSwapchainNextAcquire.clear();
+		m_destroyPadSwapchainNextAcquire.notify_all();
+	}
 }
 
 void VulkanBenchmarkPrintResults();
@@ -3474,6 +3543,43 @@ void VulkanRenderer::DrawBackbufferQuad(LatteTextureView* texView, RendererOutpu
 
 void VulkanRenderer::CreateDescriptorPool()
 {
+	m_descriptorPool = CreateDescriptorPoolObject();
+	if (m_descriptorPool == VK_NULL_HANDLE)
+		UnrecoverableError("Failed to create descriptor pool!");
+}
+
+bool VulkanRenderer::AllocateDrawDescriptorSet(VkDescriptorSetLayout layout, VkDescriptorSet& setOut, VkDescriptorPool& poolOut)
+{
+	VkDescriptorSetAllocateInfo allocInfo = {};
+	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocInfo.descriptorSetCount = 1;
+	allocInfo.pSetLayouts = &layout;
+	for (sint32 i = (sint32)m_extraDescriptorPools.size(); i >= 0; i--)
+	{
+		VkDescriptorPool pool = i == 0 ? m_descriptorPool : m_extraDescriptorPools[i - 1];
+		allocInfo.descriptorPool = pool;
+		VkResult res = vkAllocateDescriptorSets(m_logicalDevice, &allocInfo, &setOut);
+		if (res == VK_SUCCESS)
+		{
+			poolOut = pool;
+			return true;
+		}
+		if (res != VK_ERROR_OUT_OF_POOL_MEMORY && res != VK_ERROR_FRAGMENTED_POOL)
+			return false;
+	}
+	VkDescriptorPool pool = CreateDescriptorPoolObject();
+	if (pool == VK_NULL_HANDLE)
+		return false;
+	m_extraDescriptorPools.emplace_back(pool);
+	allocInfo.descriptorPool = pool;
+	if (vkAllocateDescriptorSets(m_logicalDevice, &allocInfo, &setOut) != VK_SUCCESS)
+		return false;
+	poolOut = pool;
+	return true;
+}
+
+VkDescriptorPool VulkanRenderer::CreateDescriptorPoolObject()
+{
 	std::array<VkDescriptorPoolSize, 4> poolSizes = {};
 	poolSizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 	poolSizes[0].descriptorCount = 1024 * 128;
@@ -3491,8 +3597,10 @@ void VulkanRenderer::CreateDescriptorPool()
 	poolInfo.maxSets = 1024 * 256;
 	poolInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
 
-	if (vkCreateDescriptorPool(m_logicalDevice, &poolInfo, nullptr, &m_descriptorPool) != VK_SUCCESS)
-		UnrecoverableError("Failed to create descriptor pool!");
+	VkDescriptorPool pool = VK_NULL_HANDLE;
+	if (vkCreateDescriptorPool(m_logicalDevice, &poolInfo, nullptr, &pool) != VK_SUCCESS)
+		return VK_NULL_HANDLE;
+	return pool;
 }
 
 VkDescriptorSet VulkanRenderer::backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter)
@@ -4572,6 +4680,6 @@ VKRObjectDescriptorSet::VKRObjectDescriptorSet()
 VKRObjectDescriptorSet::~VKRObjectDescriptorSet()
 {
 	auto vkr = VulkanRenderer::GetInstance();
-	vkFreeDescriptorSets(vkr->GetLogicalDevice(), vkr->GetDescriptorPool(), 1, &descriptorSet);
+	vkFreeDescriptorSets(vkr->GetLogicalDevice(), pool != VK_NULL_HANDLE ? pool : vkr->GetDescriptorPool(), 1, &descriptorSet);
 	performanceMonitor.vk.numDescriptorSets.decrement();
 }

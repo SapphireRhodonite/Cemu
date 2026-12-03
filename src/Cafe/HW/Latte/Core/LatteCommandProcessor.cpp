@@ -191,6 +191,8 @@ uint32 LatteCP_readU32Deprc()
 		// still no command data available, do some other tasks
 		LatteTiming_HandleTimedVsync();
 		LatteAsyncCommands_checkAndExecute();
+		if (LatteQuery_HasPendingGX2Queries())
+			LatteQuery_UpdateFinishedQueries();
 		std::this_thread::yield();
 		performanceMonitor.gpuTime_idleTime.endMeasuring();
 	}
@@ -282,26 +284,26 @@ LatteCMDPtr LatteCP_itStreamoutBufferUpdate(LatteCMDPtr cmd, uint32 nWords)
 	uint32 physicalAddressRead = LatteReadCMD();
 	uint32 ukn3 = LatteReadCMD();
 
+	const bool storeOffset = (updateControl & 1) != 0;
 	uint32 mode = (updateControl >> 1) & 3;
 	uint32 soIndex = (updateControl >> 8) & 3;
+	uint32& bufferOffsetReg = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex];
 
-	if (mode == 0)
-	{
-		// reset pointer
-		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressRead);
-		uint32 bufferOffset = 0;
-		LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex] = bufferOffset;
-	}
-	else if (mode == 3)
+	if (storeOffset || mode == 3)
 	{
 		// store current offset to memory
 		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressWrite);
-		uint32 bufferOffset = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + 4 * soIndex];
-		memory_writeU32(virtualAddress + 0x00, bufferOffset);
+		memory_writeU32(virtualAddress + 0x00, bufferOffsetReg << 2);
 	}
-	else
+	if (mode == 0)
 	{
-		cemu_assert_unimplemented();
+		// reset pointer
+		bufferOffsetReg = physicalAddressRead;
+	}
+	else if (mode == 2)
+	{
+		MPTR virtualAddress = memory_physicalToVirtual(physicalAddressRead);
+		bufferOffsetReg = memory_readU32(virtualAddress) >> 2;
 	}
 	return cmd;
 }
@@ -731,7 +733,7 @@ LatteCMDPtr LatteCP_itDrawIndex2(LatteCMDPtr cmd, uint32 nWords, DrawPassContext
 	uint32 count = LatteReadCMD();
 	uint32 ukn3 = LatteReadCMD();
 
-	LatteGPUState.currentDrawCallTick = GetTickCount();
+	LatteGPUState.currentDrawCallTick = LatteGPU_GetTick();
 	drawPassCtx.executeDraw(count, false, physIndices);
 	return cmd;
 }
@@ -741,7 +743,7 @@ LatteCMDPtr LatteCP_itDrawIndexAuto(LatteCMDPtr cmd, uint32 nWords, DrawPassCont
 	cemu_assert_debug(nWords == 2);
 	uint32 count = LatteReadCMD();
 	uint32 ukn = LatteReadCMD();
-	LatteGPUState.currentDrawCallTick = GetTickCount();
+	LatteGPUState.currentDrawCallTick = LatteGPU_GetTick();
 	// todo - better way to identify compute drawcalls
 	auto& sqConfig = LatteGPUState.contextNew.SQ_CONFIG;
 	if (sqConfig.get_PS_PRIO() == 0 && sqConfig.get_VS_PRIO() == 1 && sqConfig.get_GS_PRIO() == 2 && sqConfig.get_ES_PRIO() == 3)
@@ -767,7 +769,7 @@ LatteCMDPtr LatteCP_itDrawImmediate(LatteCMDPtr cmd, uint32 nWords, DrawPassCont
 	// reserve array for index data	
 	if (_tempIndexArrayMPTR == MPTR_NULL)
 		_tempIndexArrayMPTR = coreinit_allocFromSysArea(0x4000 * sizeof(uint32), 0x4);
-	LatteGPUState.currentDrawCallTick = GetTickCount();
+	LatteGPUState.currentDrawCallTick = LatteGPU_GetTick();
 	// calculate size of index data in packet and read indices
 	uint32 numIndexU32s;
 	auto indexType = LatteGPUState.contextNew.VGT_DMA_INDEX_TYPE.get_INDEX_TYPE();

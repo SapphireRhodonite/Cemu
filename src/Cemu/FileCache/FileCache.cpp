@@ -216,6 +216,26 @@ FileCache* FileCache::_OpenExisting(const fs::path& path, bool compareExtraVersi
 		delete fileCache;
 		return nullptr;
 	}
+	const uint64 fileLength = fileCache->fileStream->GetSize();
+	uint32 droppedEntries = 0;
+	for (uint32 i = 0; i < fileTableEntryCount; i++)
+	{
+		FileTableEntry& entry = fileCache->fileTableEntries[i];
+		if (entry.name1 == FILECACHE_FILETABLE_FREE_NAME && entry.name2 == FILECACHE_FILETABLE_FREE_NAME)
+			continue;
+		if (fileCache->dataOffset + entry.fileOffset + (uint64)entry.fileSize <= fileLength && entry.fileOffset <= fileLength)
+			continue;
+		if (entry.name1 == FILECACHE_FILETABLE_NAME1 && entry.name2 == FILECACHE_FILETABLE_NAME2)
+			continue;
+		entry.name1 = FILECACHE_FILETABLE_FREE_NAME;
+		entry.name2 = FILECACHE_FILETABLE_FREE_NAME;
+		entry.fileOffset = 0;
+		entry.fileSize = 0;
+		entry.flags = FileTableEntry::FLAGS::FLAG_NONE;
+		droppedEntries++;
+	}
+	if (droppedEntries)
+		cemuLog_log(LogType::Force, "\"{}\": dropped {} damaged file table entries", _pathToUtf8(path), droppedEntries);
 	return fileCache;
 }
 
@@ -316,6 +336,11 @@ bool _uncompressFileData(const uint8* rawData, size_t rawSize, std::vector<uint8
 	Bytef* compressedInput = (Bytef*)rawData + 4;
 	uLongf compressedLen = (uLongf)(rawSize - 4);
 	uLongf uncompressedLen = fileSize;
+	if (fileSize > 64 * 1024 * 1024)
+	{
+		dataOut.clear();
+		return false;
+	}
 	dataOut.resize(fileSize);
 	int zret = uncompress2(dataOut.data(), &uncompressedLen, compressedInput, &compressedLen);
 	if (zret != Z_OK)
@@ -466,8 +491,12 @@ void FileCache::_addFileInternal(uint64 name1, uint64 name2, const uint8* fileDa
     fileStream->Flush();
 #endif
 	// write file table entry
-	fileStream->SetPosition(this->dataOffset + this->fileTableOffset + (uint64)(sizeof(FileTableEntry)*entryIndex));
-	fileStream->writeData(this->fileTableEntries + entryIndex, sizeof(FileTableEntry));
+	const bool isFileTable = name1 == FILECACHE_FILETABLE_NAME1 && name2 == FILECACHE_FILETABLE_NAME2;
+	if (!isFileTable)
+	{
+		fileStream->SetPosition(this->dataOffset + this->fileTableOffset + (uint64)(sizeof(FileTableEntry)*entryIndex));
+		fileStream->writeData(this->fileTableEntries + entryIndex, sizeof(FileTableEntry));
+	}
 #ifdef __APPLE__
     fileStream->Flush();
 #endif
@@ -513,6 +542,11 @@ void FileCache::AddFileAsync(const FileName& name, const uint8* fileData, sint32
 
 bool FileCache::_getFileDataInternal(const FileTableEntry* entry, std::vector<uint8>& dataOut)
 {
+	if (this->dataOffset + entry->fileOffset + (uint64)entry->fileSize > fileStream->GetSize())
+	{
+		dataOut.clear();
+		return false;
+	}
 	std::vector<uint8> rawData(entry->fileSize);
 
 	fileStream->SetPosition(this->dataOffset + entry->fileOffset);

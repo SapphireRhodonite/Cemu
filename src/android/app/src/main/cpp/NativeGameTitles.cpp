@@ -22,6 +22,14 @@ namespace NativeGameTitles
 			ActiveSettings::GetCachePath("shaderCache/transferable/{:016x}_vkpipeline.bin", titleId),
 		};
 
+		std::error_code dirEc;
+		for (const auto& entry : fs::directory_iterator(ActiveSettings::GetCachePath("shaderCache/driver/vk"), dirEc))
+		{
+			std::error_code ec;
+			if (entry.is_directory(ec))
+				cachePaths.push_back(entry.path() / fmt::format("{:016x}.bin", titleId));
+		}
+
 		cachePaths.remove_if([](const fs::path& cachePath) {
 			std::error_code ec;
 			return !fs::exists(cachePath, ec);

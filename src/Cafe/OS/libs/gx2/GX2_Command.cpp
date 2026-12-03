@@ -416,6 +416,7 @@ namespace GX2
 	{
 		cemu_assert_debug(displayListAddr != nullptr);
 		uint32 displayListSize = GX2WriteGather_endDisplayList(PPCInterpreter_getCurrentInstance(), displayListAddr.GetMPTR());
+		std::atomic_thread_fence(std::memory_order_release);
 		return displayListSize;
 	}
 

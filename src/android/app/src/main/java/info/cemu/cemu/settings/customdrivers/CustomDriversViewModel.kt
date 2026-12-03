@@ -12,7 +12,7 @@ import info.cemu.cemu.common.customdrivers.META_FILE_NAME
 import info.cemu.cemu.common.customdrivers.SUPPORTED_SCHEMA_VERSION
 import info.cemu.cemu.common.customdrivers.getCustomDriversDir
 import info.cemu.cemu.common.customdrivers.parseInstalledDrivers
-import info.cemu.cemu.common.io.decodeJsonFromFile
+import info.cemu.cemu.common.customdrivers.readDriverMetadata
 import info.cemu.cemu.common.io.unzip
 import info.cemu.cemu.nativeinterface.NativeActiveSettings
 import info.cemu.cemu.nativeinterface.NativeSettings
@@ -89,8 +89,7 @@ class CustomDriversViewModel : ViewModel() {
                     unzip(it, tempDir)
                 }
 
-                val metadata =
-                    decodeJsonFromFile<DriverMetadata>(tempDir.resolve(META_FILE_NAME).toFile())
+                val metadata = readDriverMetadata(tempDir.resolve(META_FILE_NAME).toFile())
                 if (metadata == null
                     || metadata.minApi > Build.VERSION.SDK_INT
                     || metadata.schemaVersion != SUPPORTED_SCHEMA_VERSION

@@ -210,6 +210,7 @@ struct LatteDecompilerShaderContext
 		bool genFloatReg; // if set, generate R*f register variables
 		bool genIntReg; // if set, generate R*i register variables
 		bool useArrayGPRs; // if set, an array is used to represent GPRs instead of individual variables
+		bool switchRelativeGPRWrites;
 	}typeTracker;
 	// analyzer
 	struct
@@ -234,6 +235,7 @@ struct LatteDecompilerShaderContext
 		// misc
 		bool usesRelativeGPRRead; // set if indexed GPR reads are used
 		bool usesRelativeGPRWrite; // set if indexed GPR writes are used
+		bool relativeGPRWriteNeedsArray;
 		uint8 gprUseMask[(LATTE_NUM_GPR + 7) / 8]; // 1 bit per GPR, set if GPR is read/written anywhere in the program (ignores GPR accesses with relative index)
 		bool hasStreamoutWrite; // stream-out CF instructions are used
 		bool hasRedcCUBE; // has cube reduction instruction

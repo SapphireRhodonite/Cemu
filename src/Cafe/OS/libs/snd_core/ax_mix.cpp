@@ -106,6 +106,11 @@ namespace snd_core
 		coefA = (sint32)(sint16)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 0]; \
 		coefB = (sint32)(sint16)internalShadowCopy->adpcmData.coef[coefIndex * 2 + 1]; \
 		playbackNibbleOffset = vpbLoopOffset; \
+		if (internalShadowCopy->voiceType == 0) \
+		{ \
+			hist0 = (sint32)_swapEndianS16(internalShadowCopy->adpcmLoop.loopYn1); \
+			hist1 = (sint32)_swapEndianS16(internalShadowCopy->adpcmLoop.loopYn2); \
+		} \
 	} \
 	else \
 	{ \
@@ -868,13 +873,13 @@ namespace snd_core
 			return;
 		float a0 = (float)_swapEndianS16(internalShadowCopy->lpf.a0) / 32767.0f;
 		float b0 = (float)_swapEndianS16(internalShadowCopy->lpf.b0) / 32767.0f;
-		float prevSample = (float)_swapEndianS16((sint16)internalShadowCopy->lpf.yn1) * 256.0f / 32767.0f;
+		float prevSample = (float)_swapEndianS16((sint16)internalShadowCopy->lpf.yn1) * 256.0f;
 		for (sint32 i = 0; i < sampleCount; i++)
 		{
 			sampleData[i] = a0 * sampleData[i] - b0 * prevSample;
 			prevSample = sampleData[i];
 		}
-		internalShadowCopy->lpf.yn1 = (uint16)_swapEndianS16((sint16)(prevSample / 256.0f * 32767.0f));
+		internalShadowCopy->lpf.yn1 = (uint16)_swapEndianS16((sint16)std::clamp(prevSample / 256.0f, -32768.0f, 32767.0f));
 	}
 
 	// mix audio generated from voice into main bus and aux buses

@@ -151,7 +151,7 @@ bool SupportsLoadingCustomDriver()
 {
 #ifdef __aarch64__
 	std::error_code ec;
-	return fs::exists("/dev/kgsl-3d0", ec);
+	return fs::exists("/dev/kgsl-3d0", ec) || fs::exists("/dev/mali0", ec);
 #else
 	return false;
 #endif
@@ -166,6 +166,9 @@ constexpr auto CUSTOM_DRIVER_LIB_NAME = "custom_vulkan.so";
 #include <rapidjson/istreamwrapper.h>
 #include "config/ActiveSettings.h"
 #include "Cafe/GameProfile/GameProfile.h"
+
+static bool s_skip_custom_driver = false;
+static bool s_custom_driver_in_use = false;
 
 std::string get_custom_driver_lib_name(const fs::path& driver_path)
 {
@@ -220,6 +223,12 @@ void* load_custom_driver()
 
 	std::error_code ec;
 	fs::copy(fs::path(driver_path.value()) / driver_name, ActiveSettings::GetInternalPath(CUSTOM_DRIVER_LIB_NAME), fs::copy_options::overwrite_existing, ec);
+	for (const auto& entry : fs::directory_iterator(fs::path(driver_path.value()), ec))
+	{
+		const auto& file = entry.path();
+		if (entry.is_regular_file(ec) && file.extension() == ".so" && file.filename() != driver_name)
+			fs::copy(file, ActiveSettings::GetInternalPath(file.filename().string()), fs::copy_options::overwrite_existing, ec);
+	}
 
 	void* vulkan_so = adrenotools_open_libvulkan(
 		RTLD_NOW | RTLD_LOCAL,
@@ -247,9 +256,16 @@ void* dlopen_vulkan_loader()
 #if BOOST_OS_LINUX || BOOST_OS_BSD
 	static void* vulkan_so = nullptr;
 #if BOOST_PLAT_ANDROID && defined(__aarch64__)
-	vulkan_so = load_custom_driver();
-	if (vulkan_so)
-		return vulkan_so;
+	s_custom_driver_in_use = false;
+	if (!s_skip_custom_driver)
+	{
+		vulkan_so = load_custom_driver();
+		if (vulkan_so)
+		{
+			s_custom_driver_in_use = true;
+			return vulkan_so;
+		}
+	}
 #endif
 	vulkan_so = dlopen("libvulkan.so", RTLD_NOW);
 	if(!vulkan_so)
@@ -281,7 +297,11 @@ bool InitializeGlobalVulkan()
 	if(!vkEnumerateInstanceVersion)
 	{
 		cemuLog_log(LogType::Force, "vkEnumerateInstanceVersion not available. Outdated graphics driver or Vulkan runtime?");
+#if BOOST_PLAT_ANDROID
+		return FallBackToSystemVulkan();
+#else
 		return false;
+#endif
 	}
 
 	g_vulkan_available = true;
@@ -303,6 +323,22 @@ void CleanupGlobalVulkan()
 	fs::remove(ActiveSettings::GetInternalPath(CUSTOM_DRIVER_LIB_NAME), ec);
 #endif
 }
+
+#if BOOST_PLAT_ANDROID
+bool FallBackToSystemVulkan()
+{
+#ifdef __aarch64__
+	if (!s_custom_driver_in_use)
+		return false;
+	cemuLog_log(LogType::Force, "Custom driver failed, using the system driver");
+	CleanupGlobalVulkan();
+	s_skip_custom_driver = true;
+	return InitializeGlobalVulkan();
+#else
+	return false;
+#endif
+}
+#endif
 
 bool InitializeInstanceVulkan(VkInstance instance)
 {

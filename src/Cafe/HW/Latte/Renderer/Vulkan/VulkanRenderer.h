@@ -275,7 +275,7 @@ public:
 	FSpinlock m_spinlockDestructionQueue;
 	std::vector<VKRDestructibleObject*> m_destructionQueue;
 
-	void PipelineCacheSaveThread(size_t cache_size);
+	void PipelineCacheSaveThread(size_t cache_size, fs::path filename);
 
 	void ClearColorbuffer(bool padView) override;
 	void ClearColorImageRaw(VkImage image, uint32 sliceIndex, uint32 mipIndex, const VkClearColorValue& color, VkImageLayout inputLayout, VkImageLayout outputLayout);
@@ -283,6 +283,8 @@ public:
 
 	void DrawBackbufferQuad(LatteTextureView* texView, RendererOutputShader* shader, bool useLinearTexFilter, sint32 imageX, sint32 imageY, sint32 imageWidth, sint32 imageHeight, bool padView, bool clearBackground) override;
 	void CreateDescriptorPool();
+	VkDescriptorPool CreateDescriptorPoolObject();
+	bool AllocateDrawDescriptorSet(VkDescriptorSetLayout layout, VkDescriptorSet& setOut, VkDescriptorPool& poolOut);
 	VkDescriptorSet backbufferBlit_createDescriptorSet(VkDescriptorSetLayout descriptor_set_layout, LatteTextureViewVk* texViewVk, bool useLinearTexFilter);
 
 	robin_hood::unordered_flat_map<uint64, robin_hood::unordered_flat_map<uint64, PipelineInfo*> > m_pipeline_info_cache; // using robin_hood::unordered_flat_map is twice as fast (1-2% overall CPU time reduction)
@@ -444,6 +446,7 @@ private:
 	VkRenderPass m_imguiRenderPass = VK_NULL_HANDLE;
 
 	VkDescriptorPool m_descriptorPool;
+	std::vector<VkDescriptorPool> m_extraDescriptorPools;
 
   public:
 	struct QueueFamilyIndices
@@ -502,11 +505,13 @@ private:
 		}limits;
 
 		bool geometryShader{ false };
+		bool logicOp{ false };
 		bool usingDebugMarkerTool{ false }; // validation layer or other tool capable of handling debug markers is used
 		bool usingTracingTool{ false }; // frame debugger or other API replaying tool is used
 		bool disableMultithreadedCompilation{ false }; // for old nvidia drivers
 
 	}m_featureControl{};
+	bool m_isPanVK{false};
 	static bool CheckDeviceExtensionSupport(const VkPhysicalDevice device, FeatureControl& info);
 	static std::vector<const char*> CheckInstanceExtensionSupport(FeatureControl& info);
 
@@ -717,6 +722,8 @@ private:
 			uint32 ringBufferOffset;
 		}buffer[LATTE_NUM_STREAMOUT_BUFFER];
 		sint32 verticesPerInstance;
+		uint32 baseVertex;
+		uint32 baseInstance;
 	}m_streamoutState{};
 
 	struct
@@ -973,6 +980,21 @@ public:
 	bool IsDebugMarkersEnabled() const { return m_featureControl.usingDebugMarkerTool; }
 	bool IsTracingToolEnabled() const { return m_featureControl.usingTracingTool; }
 	bool UseAttachmentFeedbackLoop() const { return m_featureControl.deviceExtensions.attachment_feedback_loop_dynamic_state; }
+	bool HasLogicOp() const { return m_featureControl.logicOp; }
+	bool FormatSupportsLinearFilter(VkFormat format)
+	{
+		auto it = m_linearFilterSupport.find(format);
+		if (it != m_linearFilterSupport.end())
+			return it->second;
+		VkFormatProperties props{};
+		vkGetPhysicalDeviceFormatProperties(m_physicalDevice, format, &props);
+		const bool supported = (props.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+		if (!supported)
+			cemuLog_log(LogType::Force, "Vulkan: format {} can't be filtered linearly, its textures are point sampled", (sint32)format);
+		m_linearFilterSupport.emplace(format, supported);
+		return supported;
+	}
+	std::unordered_map<VkFormat, bool> m_linearFilterSupport;
 
 private:
 

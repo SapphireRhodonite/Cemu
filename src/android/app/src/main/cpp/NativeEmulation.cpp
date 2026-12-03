@@ -216,6 +216,39 @@ namespace NativeEmulation
 		jobject m_surface = nullptr;
 		jobject m_surfaceTexture = nullptr;
 	};
+
+	class AndroidSystemImplementation : public CafeSystem::SystemImplementation
+	{
+	  public:
+		void CafeRecreateCanvas() override
+		{
+			if (g_renderer)
+				return;
+			cemuLog_log(LogType::Force, "Title relaunch: creating the renderer again on the same surfaces");
+			try
+			{
+				g_renderer = std::make_unique<VulkanRenderer>();
+				int width, height;
+				WindowSystem::GetWindowPhysSize(width, height);
+				VulkanRenderer::GetInstance()->InitializeSurface({width, height}, true);
+				auto& windowInfo = WindowSystem::GetWindowInfo();
+				if (windowInfo.pad_open && windowInfo.canvas_pad.surface.load() != nullptr)
+				{
+					WindowSystem::GetPadWindowPhysSize(width, height);
+					VulkanRenderer::GetInstance()->InitializeSurface({width, height}, false);
+				}
+			}
+			catch (const std::exception& ex)
+			{
+				cemuLog_log(LogType::Force, "Title relaunch: renderer creation failed: {}", ex.what());
+			}
+		}
+
+		void CafePPCProcessExit() override
+		{
+			cemuLog_log(LogType::Force, "The title exited (status {})", CafeSystem::GetForegroundTitleReturnStatus().value_or(0));
+		}
+	};
 } // namespace NativeEmulation
 
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
@@ -249,6 +282,8 @@ Java_info_cemu_cemu_nativeinterface_NativeEmulation_initializeEmulation([[maybe_
 	ActiveSettings::Init();
 	LatteOverlay_init();
 	CemuCommonInit();
+	static NativeEmulation::AndroidSystemImplementation s_systemImplementation;
+	CafeSystem::SetImplementation(&s_systemImplementation);
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT void JNICALL

@@ -214,6 +214,9 @@ bool VulkanRenderer::IsAsyncPipelineAllowed(uint32 numIndices)
 
 	auto fboExtend = currentFBO->GetExtend();
 
+	if (LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] != 0)
+		return false;
+
 	if (fboExtend.width == 1600 && fboExtend.height == 1600)
 		return false; // Splatoon ink mechanics use 1600x1600 R8 and R8G8 framebuffers, this resolution is rare enough that we can just blacklist it globally
 
@@ -462,7 +465,9 @@ void VulkanRenderer::uniformData_updateUniformVars(uint32 shaderStageIndex, Latt
 		{
 			if (shader->uniform.loc_streamoutBufferBase[b] >= 0)
 			{
-				*(uint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_streamoutBufferBase[b]) = m_streamoutState.buffer[b].ringBufferOffset;
+				const uint32 stride = LatteGPUState.contextRegister[mmVGT_STRMOUT_VTX_STRIDE_0 + b * 4] << 2;
+				const uint32 skipped = shader->shaderType == LatteConst::ShaderType::Vertex ? m_streamoutState.baseVertex + m_streamoutState.baseInstance * (uint32)m_streamoutState.verticesPerInstance : 0;
+				*(uint32*)GET_UNIFORM_DATA_PTR(shader->uniform.loc_streamoutBufferBase[b]) = m_streamoutState.buffer[b].ringBufferOffset - skipped * stride;
 			}
 		}
 	}
@@ -636,14 +641,8 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
 	dsInfo->m_vkObjDescriptorSet = new VKRObjectDescriptorSet();
 	auto vkObjDS = dsInfo->m_vkObjDescriptorSet;
 
-	VkDescriptorSetAllocateInfo allocInfo = {};
-	allocInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-	allocInfo.descriptorPool = m_descriptorPool;
-	allocInfo.descriptorSetCount = 1;
-	allocInfo.pSetLayouts = &descriptor_set_layout;
-
 	VkDescriptorSet result;
-	if (vkAllocateDescriptorSets(m_logicalDevice, &allocInfo, &result) != VK_SUCCESS)
+	if (!AllocateDrawDescriptorSet(descriptor_set_layout, result, vkObjDS->pool))
 	{
 		UnrecoverableError(fmt::format("Failed to allocate descriptor sets. Currently allocated: Descriptors={} TextureSamplers={} DynUniformBuffers={} StorageBuffers={}",
 			performanceMonitor.vk.numDescriptorSets.get(),
@@ -898,6 +897,17 @@ VkDescriptorSetInfo* VulkanRenderer::draw_getOrCreateDescriptorSet(PipelineInfo*
 					// default to transparent black if custom border color is not supported
 					samplerInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 				}
+			}
+
+			const bool wantsLinear = samplerInfo.minFilter == VK_FILTER_LINEAR || samplerInfo.magFilter == VK_FILTER_LINEAR ||
+				samplerInfo.mipmapMode == VK_SAMPLER_MIPMAP_MODE_LINEAR;
+			if (wantsLinear && !FormatSupportsLinearFilter(baseTexture->GetFormat()))
+			{
+				samplerInfo.minFilter = VK_FILTER_NEAREST;
+				samplerInfo.magFilter = VK_FILTER_NEAREST;
+				samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+				samplerInfo.anisotropyEnable = VK_FALSE;
+				samplerInfo.maxAnisotropy = 1.0f;
 			}
 		}
 
@@ -1521,6 +1531,8 @@ bool VulkanRenderer::draw_execute_precheck(uint32 instanceCount, uint32& count, 
 
 void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, uint32 instanceCount, uint32 count, MPTR indexDataMPTR, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType, const LatteDrawcallContext& drawcallContext)
 {
+	m_streamoutState.baseVertex = baseVertex;
+	m_streamoutState.baseInstance = baseInstance;
 	if (draw_execute_precheck(instanceCount, count, indexDataMPTR, indexType))
 		return;
 	// update uniform vars
@@ -1670,6 +1682,8 @@ void VulkanRenderer::draw_execute_first(uint32 baseVertex, uint32 baseInstance, 
 
 void VulkanRenderer::draw_execute_continued(uint32 baseVertex, uint32 baseInstance, uint32 instanceCount, uint32 count, MPTR indexDataMPTR, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType, const LatteDrawcallContext& drawcallContext)
 {
+	m_streamoutState.baseVertex = baseVertex;
+	m_streamoutState.baseInstance = baseInstance;
 	if (draw_execute_precheck(instanceCount, count, indexDataMPTR, indexType))
 		return;
 

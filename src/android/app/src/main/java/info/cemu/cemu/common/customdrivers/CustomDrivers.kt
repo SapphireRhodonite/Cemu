@@ -1,10 +1,10 @@
 package info.cemu.cemu.common.customdrivers
 
-import info.cemu.cemu.common.io.decodeJsonFromFile
 import info.cemu.cemu.nativeinterface.NativeActiveSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.Path
@@ -30,6 +30,11 @@ data class DriverMetadata(
     val libraryName: String,
 )
 
+private val metadataJson = Json { ignoreUnknownKeys = true }
+
+fun readDriverMetadata(file: File): DriverMetadata? =
+    runCatching { metadataJson.decodeFromString<DriverMetadata>(file.readText()) }.getOrNull()
+
 data class Driver(
     val path: String,
     val metadata: DriverMetadata,
@@ -50,9 +55,7 @@ suspend fun parseInstalledDrivers(): List<Driver> {
         for (driverDir in driverDirs) {
             if (!driverDir.isDirectory)
                 continue
-            val metadata =
-                decodeJsonFromFile<DriverMetadata>(driverDir.resolve(META_FILE_NAME))
-                    ?: continue
+            val metadata = readDriverMetadata(driverDir.resolve(META_FILE_NAME)) ?: continue
             val driver = Driver(
                 path = driverDir.path,
                 metadata = metadata,

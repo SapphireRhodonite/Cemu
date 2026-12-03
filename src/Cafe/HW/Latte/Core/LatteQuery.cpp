@@ -91,6 +91,8 @@ void LatteQuery_UpdateFinishedQueries()
 		i--;
 		g_renderer->occlusionQuery_destroy(queryObject);
 	}
+	if (list_queriesInFlight.empty() && _currentlyActiveRendererQuery == nullptr && queryEventCounter > 0 && latestQueryFinishedEventId < queryEventCounter - 1)
+		latestQueryFinishedEventId = queryEventCounter - 1;
 	// check for finished GX2 queries
 	for (sint32 i = 0; i < list_activeGX2Queries2.size(); i++)
 	{
@@ -103,6 +105,11 @@ void LatteQuery_UpdateFinishedQueries()
 			i--;
 		}
 	}
+}
+
+bool LatteQuery_HasPendingGX2Queries()
+{
+	return !list_activeGX2Queries2.empty();
 }
 
 void LatteQuery_UpdateFinishedQueriesForceFinishAll()
@@ -141,13 +148,19 @@ void LatteQuery_BeginOcclusionQuery(MPTR queryMPTR)
 		checkQueriesCounter = 0;
 	}
 
-	for(auto& it : list_activeGX2Queries2)
+	for (size_t i = 0; i < list_activeGX2Queries2.size(); i++)
 	{
-		if (it->queryMPTR == queryMPTR)
+		auto it = list_activeGX2Queries2[i];
+		if (it->queryMPTR != queryMPTR)
+			continue;
+		if (!it->queryEnded)
 		{
 			debug_printf("itHLEBeginOcclusionQuery: Query 0x%08x is already active\n", queryMPTR);
 			return;
 		}
+		free(it);
+		list_activeGX2Queries2.erase(list_activeGX2Queries2.begin() + i);
+		break;
 	}
 	uint64 currentEventId = LatteQuery_getNextEventId();
 	// end any currently active query
@@ -196,7 +209,6 @@ void LatteQuery_EndOcclusionQuery(MPTR queryMPTR)
 	{
 		LatteQueryObject* queryObject = LatteQuery_createSamplePassedQuery();
 		LatteQuery_begin(queryObject, currentEventId);
-		list_queriesInFlight.emplace_back(queryObject);
 		_currentlyActiveRendererQuery = queryObject;
 		catchOpenGLError();
 	}

@@ -420,6 +420,18 @@ bool PPCRecompilerImlGen_MTSPR(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_ASSIGN, sprReg, gprReg);
 		ppcImlGenContext->tracking.modifiesGQR[spr - SPR_UGQR0] = true;
 	}
+	else if (spr == SPR_XER)
+	{
+		IMLReg sprReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0 + spr);
+		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_AND, sprReg, gprReg, (sint32)0xE0FFFFFF);
+		const std::pair<uint32, uint32> flags[] = { { PPCREC_NAME_XER_CA, XER_BIT_CA }, { PPCREC_NAME_XER_OV, XER_BIT_OV }, { PPCREC_NAME_XER_SO, XER_BIT_SO } };
+		for (auto [name, bit] : flags)
+		{
+			IMLReg flagReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, name);
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_RIGHT_SHIFT_U, flagReg, gprReg, bit);
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_AND, flagReg, flagReg, 1);
+		}
+	}
 	else
 		return false;
 	return true;
@@ -437,6 +449,24 @@ bool PPCRecompilerImlGen_MFSPR(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_ASSIGN, gprReg, sprReg);
 	}
 	else if (spr >= SPR_UGQR0 && spr <= SPR_UGQR7)
+	{
+		IMLReg sprReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0 + spr);
+		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_ASSIGN, gprReg, sprReg);
+	}
+	else if (spr == SPR_XER)
+	{
+		IMLReg sprReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0 + spr);
+		IMLReg tmpReg = _GetRegTemporary(ppcImlGenContext, 0);
+		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_AND, gprReg, sprReg, 0x1FFFFFFF);
+		const std::pair<uint32, uint32> flags[] = { { PPCREC_NAME_XER_CA, XER_BIT_CA }, { PPCREC_NAME_XER_OV, XER_BIT_OV }, { PPCREC_NAME_XER_SO, XER_BIT_SO } };
+		for (auto [name, bit] : flags)
+		{
+			IMLReg flagReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, name);
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_LEFT_SHIFT, tmpReg, flagReg, bit);
+			ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_OR, gprReg, gprReg, tmpReg);
+		}
+	}
+	else if (spr == SPR_UPIR)
 	{
 		IMLReg sprReg = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0 + spr);
 		ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_ASSIGN, gprReg, sprReg);
@@ -630,6 +660,11 @@ bool PPCRecompilerImlGen_BC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 	{
 		if (useDecrementer)
 			return false;
+		if (ignoreCondition)
+		{
+			ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_BL, ppcImlGenContext->ppcAddressOfCurrentInstruction, jumpAddressDest, ppcImlGenContext->cyclesSinceLastBranch, IMLREG_INVALID);
+			return true;
+		}
 		// conditional function calls are not supported
 		if( ignoreCondition == false )
 		{
@@ -641,11 +676,46 @@ bool PPCRecompilerImlGen_BC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 		}
 		return false;
 	}
+	if ((useDecrementer || !ignoreCondition) && !ppcImlGenContext->boundaryTracker->ContainsAddress(jumpAddressDest))
+	{
+		IMLReg takenReg = regCRBit;
+		bool takenIfTrue = conditionMustBeTrue;
+		if (useDecrementer)
+		{
+			IMLReg ctrRegister = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0+SPR_CTR);
+			IMLReg tmpBoolReg = _GetRegTemporaryS8(ppcImlGenContext, 1);
+			ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_SUB, ctrRegister, ctrRegister, 1);
+			ppcImlGenContext->emitInst().make_compare_s32(ctrRegister, 0, tmpBoolReg, decrementerMustBeZero ? IMLCondition::EQ : IMLCondition::NEQ);
+			if (!ignoreCondition)
+			{
+				IMLReg tmpCondReg = _GetRegTemporaryS8(ppcImlGenContext, 2);
+				ppcImlGenContext->emitInst().make_compare_s32(regCRBit, conditionMustBeTrue ? 1 : 0, tmpCondReg, IMLCondition::EQ);
+				ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_AND, tmpBoolReg, tmpBoolReg, tmpCondReg);
+			}
+			takenReg = tmpBoolReg;
+			takenIfTrue = true;
+		}
+		PPCBasicBlockInfo* currentBasicBlock = ppcImlGenContext->currentBasicBlock;
+		IMLSegment* farSeg = PPCIMLGen_CreateNewSegmentAsBranchTarget(*ppcImlGenContext, *currentBasicBlock);
+		ppcImlGenContext->emitInst().make_conditional_jump(takenReg, takenIfTrue);
+		farSeg->AppendInstruction()->make_macro(IMLOperation::MACRO_B_FAR, ppcImlGenContext->ppcAddressOfCurrentInstruction, jumpAddressDest, ppcImlGenContext->cyclesSinceLastBranch, IMLREG_INVALID);
+		return true;
+	}
 	// generate iml instructions depending on flags
+	if( useDecrementer && !ignoreCondition )
+	{
+		IMLReg ctrRegister = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0+SPR_CTR);
+		IMLReg tmpBoolReg = _GetRegTemporaryS8(ppcImlGenContext, 1);
+		IMLReg tmpCondReg = _GetRegTemporaryS8(ppcImlGenContext, 2);
+		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_SUB, ctrRegister, ctrRegister, 1);
+		ppcImlGenContext->emitInst().make_compare_s32(ctrRegister, 0, tmpBoolReg, decrementerMustBeZero ? IMLCondition::EQ : IMLCondition::NEQ);
+		ppcImlGenContext->emitInst().make_compare_s32(regCRBit, conditionMustBeTrue ? 1 : 0, tmpCondReg, IMLCondition::EQ);
+		ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_AND, tmpBoolReg, tmpBoolReg, tmpCondReg);
+		ppcImlGenContext->emitInst().make_conditional_jump(tmpBoolReg, true);
+		return true;
+	}
 	if( useDecrementer )
 	{
-		if( ignoreCondition == false )
-			return false; // not supported for the moment
 		IMLReg ctrRegister = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_SPR0+SPR_CTR);
 		IMLReg tmpBoolReg = _GetRegTemporaryS8(ppcImlGenContext, 1);
 		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_SUB, ctrRegister, ctrRegister, 1);
@@ -744,6 +814,30 @@ bool PPCRecompilerImlGen_SYNC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	return true;
 }
 
+struct PPCImlGen_OverflowCheck
+{
+	IMLReg regX, regY;
+
+	PPCImlGen_OverflowCheck(ppcImlGenContext_t* ctx, IMLReg regA, IMLReg regB, bool isSubtraction)
+	{
+		regX = _GetRegTemporary(ctx, 1);
+		regY = _GetRegTemporary(ctx, 2);
+		ctx->emitInst().make_r_r(isSubtraction ? IMLOperation::OP_NOT : IMLOperation::OP_ASSIGN, regX, regA);
+		ctx->emitInst().make_r_r(IMLOperation::OP_ASSIGN, regY, regB);
+	}
+
+	void Finish(ppcImlGenContext_t* ctx, IMLReg regResult)
+	{
+		IMLReg regOV = PPCRecompilerImlGen_loadRegister(ctx, PPCREC_NAME_XER_OV);
+		IMLReg regSO = PPCRecompilerImlGen_loadRegister(ctx, PPCREC_NAME_XER_SO);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_XOR, regX, regX, regResult);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_XOR, regY, regY, regResult);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_AND, regOV, regX, regY);
+		ctx->emitInst().make_r_r_s32(IMLOperation::OP_RIGHT_SHIFT_U, regOV, regOV, 31);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_OR, regSO, regSO, regOV);
+	}
+};
+
 bool PPCRecompilerImlGen_ADD(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	sint32 rD, rA, rB;
@@ -751,7 +845,12 @@ bool PPCRecompilerImlGen_ADD(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
+	std::optional<PPCImlGen_OverflowCheck> overflow;
+	if (opcode & PPC_OPC_OE)
+		overflow.emplace(ppcImlGenContext, regA, regB, false);
 	ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_ADD, regD, regA, regB);
+	if (overflow)
+		overflow->Finish(ppcImlGenContext, regD);
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -802,7 +901,12 @@ bool PPCRecompilerImlGen_ADDC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	IMLReg regRB = _GetRegGPR(ppcImlGenContext, rB);
 	IMLReg regRD = _GetRegGPR(ppcImlGenContext, rD);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
+	std::optional<PPCImlGen_OverflowCheck> overflow;
+	if (opcode & PPC_OPC_OE)
+		overflow.emplace(ppcImlGenContext, regRA, regRB, false);
 	ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD, regRD, regRA, regRB, regCa);
+	if (overflow)
+		overflow->Finish(ppcImlGenContext, regRD);
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regRD);
 	return true;
@@ -873,7 +977,12 @@ bool PPCRecompilerImlGen_SUBF(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
+	std::optional<PPCImlGen_OverflowCheck> overflow;
+	if (opcode & PPC_OPC_OE)
+		overflow.emplace(ppcImlGenContext, regA, regB, true);
 	ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_SUB, regD, regB, regA);
+	if (overflow)
+		overflow->Finish(ppcImlGenContext, regD);
 	if ((opcode & PPC_OPC_RC))
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -912,6 +1021,21 @@ bool PPCRecompilerImlGen_SUBFZE(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	return true;
 }
 
+bool PPCRecompilerImlGen_SUBFME(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
+{
+	sint32 rD, rA, rB;
+	PPC_OPC_TEMPL_XO(opcode, rD, rA, rB);
+	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
+	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
+	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
+	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
+	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
+	ppcImlGenContext->emitInst().make_r_r_s32_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, -1, regCa);
+	if (opcode & PPC_OPC_RC)
+		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
+	return true;
+}
+
 bool PPCRecompilerImlGen_SUBFC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	// d = ~a + b + 1;
@@ -922,9 +1046,14 @@ bool PPCRecompilerImlGen_SUBFC(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
 	IMLReg regTmp = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 0);
 	IMLReg regCa = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_XER_CA);
+	std::optional<PPCImlGen_OverflowCheck> overflow;
+	if (opcode & PPC_OPC_OE)
+		overflow.emplace(ppcImlGenContext, regA, regB, true);
 	ppcImlGenContext->emitInst().make_r_r(IMLOperation::OP_NOT, regTmp, regA);
 	ppcImlGenContext->emitInst().make_r_s32(IMLOperation::OP_ASSIGN, regCa, 1); // set input carry to simulate offset of 1
 	ppcImlGenContext->emitInst().make_r_r_r_carry(IMLOperation::OP_ADD_WITH_CARRY, regD, regTmp, regB, regCa);
+	if (overflow)
+		overflow->Finish(ppcImlGenContext, regD);
 	if ((opcode & PPC_OPC_RC))
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
 	return true;
@@ -1001,6 +1130,23 @@ bool PPCRecompilerImlGen_MULHWU(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	return true;
 }
 
+static void PPCImlGen_DivideOverflow(ppcImlGenContext_t* ctx, IMLReg regA, IMLReg regB, bool isSigned)
+{
+	IMLReg regOV = PPCRecompilerImlGen_loadRegister(ctx, PPCREC_NAME_XER_OV);
+	IMLReg regSO = PPCRecompilerImlGen_loadRegister(ctx, PPCREC_NAME_XER_SO);
+	ctx->emitInst().make_compare_s32(regB, 0, regOV, IMLCondition::EQ);
+	if (isSigned)
+	{
+		IMLReg regT1 = _GetRegTemporary(ctx, 1);
+		IMLReg regT2 = _GetRegTemporary(ctx, 2);
+		ctx->emitInst().make_compare_s32(regA, (sint32)0x80000000, regT1, IMLCondition::EQ);
+		ctx->emitInst().make_compare_s32(regB, -1, regT2, IMLCondition::EQ);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_AND, regT1, regT1, regT2);
+		ctx->emitInst().make_r_r_r(IMLOperation::OP_OR, regOV, regOV, regT1);
+	}
+	ctx->emitInst().make_r_r_r(IMLOperation::OP_OR, regSO, regSO, regOV);
+}
+
 bool PPCRecompilerImlGen_DIVW(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	sint32 rD, rA, rB;
@@ -1008,6 +1154,8 @@ bool PPCRecompilerImlGen_DIVW(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	IMLReg regR = _GetRegGPR(ppcImlGenContext, rD);
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
+	if (opcode & PPC_OPC_OE)
+		PPCImlGen_DivideOverflow(ppcImlGenContext, regA, regB, true);
 	ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_DIVIDE_SIGNED, regR, regA, regB);
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regR);
@@ -1021,6 +1169,8 @@ bool PPCRecompilerImlGen_DIVWU(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	IMLReg regD = _GetRegGPR(ppcImlGenContext, rD);
 	IMLReg regA = _GetRegGPR(ppcImlGenContext, rA);
 	IMLReg regB = _GetRegGPR(ppcImlGenContext, rB);
+	if (opcode & PPC_OPC_OE)
+		PPCImlGen_DivideOverflow(ppcImlGenContext, regA, regB, false);
 	ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_DIVIDE_UNSIGNED, regD, regA, regB);
 	if (opcode & PPC_OPC_RC)
 		PPCImlGen_UpdateCR0(ppcImlGenContext, regD);
@@ -1956,6 +2106,11 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 					unsupportedInstructionFound = true;
 				ppcImlGenContext->hasFPUInstruction = true;
 				break;
+			case 4:
+				if (PPCRecompilerImlGen_PS_NABS(ppcImlGenContext, opcode) == false)
+					unsupportedInstructionFound = true;
+				ppcImlGenContext->hasFPUInstruction = true;
+				break;
 			case 8: // PS abs
 				if (PPCRecompilerImlGen_PS_ABS(ppcImlGenContext, opcode) == false)
 					unsupportedInstructionFound = true;
@@ -1965,6 +2120,16 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				unsupportedInstructionFound = true;
 				break;
 			}
+			break;
+		case 6:
+			if (PPCRecompilerImlGen_PSQ_LX(ppcImlGenContext, opcode, PPC_getBits(opcode, 25, 1) != 0) == false)
+				unsupportedInstructionFound = true;
+			ppcImlGenContext->hasFPUInstruction = true;
+			break;
+		case 7:
+			if (PPCRecompilerImlGen_PSQ_STX(ppcImlGenContext, opcode, PPC_getBits(opcode, 25, 1) != 0) == false)
+				unsupportedInstructionFound = true;
+			ppcImlGenContext->hasFPUInstruction = true;
 			break;
 		case 10:
 			if (PPCRecompilerImlGen_PS_SUM0(ppcImlGenContext, opcode) == false)
@@ -2220,10 +2385,12 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 			PPCRecompilerImlGen_TW(ppcImlGenContext, opcode);
 			break;
 		case 8:
+		case 520:
 		if (PPCRecompilerImlGen_SUBFC(ppcImlGenContext, opcode) == false)
 			unsupportedInstructionFound = true;
 		break;
 		case 10:
+		case 522:
 			if (PPCRecompilerImlGen_ADDC(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
 			break;
@@ -2258,6 +2425,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 			PPCRecompilerImlGen_CMP(ppcImlGenContext, opcode, true); // CMPL
 			break;
 		case 40:
+		case 552:
 			if (PPCRecompilerImlGen_SUBF(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
 			break;
@@ -2277,6 +2445,12 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 			break;
 		case 86:
 			// DCBF -> No-Op
+			break;
+		case 278:
+			break;
+		case 470:
+			break;
+		case 854:
 			break;
 		case 87: // LBZX
 			PPCRecompilerImlGen_LOAD_INDEXED(ppcImlGenContext, opcode, 8, false, true, false);
@@ -2328,6 +2502,10 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 			if (!PPCRecompilerImlGen_STORE_INDEXED(ppcImlGenContext, opcode, 8, true, false))
 				unsupportedInstructionFound = true;
 			break;
+		case 232:
+			if (PPCRecompilerImlGen_SUBFME(ppcImlGenContext, opcode) == false)
+				unsupportedInstructionFound = true;
+			break;
 		case 234:
 			if (PPCRecompilerImlGen_ADDME(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
@@ -2341,6 +2519,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				unsupportedInstructionFound = true;
 			break;
 		case 266:
+		case 778:
 			if (PPCRecompilerImlGen_ADD(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
 			break;
@@ -2389,6 +2568,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				unsupportedInstructionFound = true;
 			break;
 		case 459:
+		case 971:
 			PPCRecompilerImlGen_DIVWU(ppcImlGenContext, opcode);
 			break;
 		case 467:
@@ -2400,6 +2580,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 				unsupportedInstructionFound = true;
 			break;
 		case 491:
+		case 1003:
 			if (PPCRecompilerImlGen_DIVW(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
 			break;

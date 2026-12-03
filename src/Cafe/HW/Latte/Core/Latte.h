@@ -120,6 +120,17 @@ void LatteTC_RegisterTexture(LatteTexture* tex);
 void LatteTC_UnregisterTexture(LatteTexture* tex);
 
 uint32 LatteTexture_CalculateTextureDataHash(LatteTexture* hostTexture);
+
+inline uint32 LatteGPU_GetTick()
+{
+#if defined(__linux__)
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC_COARSE, &ts);
+	return (uint32)(1000 * (uint64)ts.tv_sec + ts.tv_nsec / 1000000);
+#else
+	return GetTickCount();
+#endif
+}
 void LatteTexture_ReloadData(LatteTexture* hostTexture);
 
 bool LatteTC_HasTextureChanged(LatteTexture* hostTexture, bool force = false);
@@ -149,6 +160,7 @@ void LatteQuery_BeginOcclusionQuery(MPTR queryMPTR);
 void LatteQuery_EndOcclusionQuery(MPTR queryMPTR);
 void LatteQuery_UpdateFinishedQueries();
 void LatteQuery_UpdateFinishedQueriesForceFinishAll();
+bool LatteQuery_HasPendingGX2Queries();
 void LatteQuery_CancelActiveGPU7Queries();
 
 // streamout

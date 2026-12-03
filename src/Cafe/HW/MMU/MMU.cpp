@@ -129,6 +129,22 @@ MMURange mmuRange_HIGHMEM				{ 0xFFFFF000, 0x00001000, MMU_MEM_AREA_ID::CPU_PER_
 void memory_init()
 {
 	// reserve a continous range of 4GB
+#if !BOOST_OS_WINDOWS
+	if (!memory_base)
+	{
+		uint8* reservation = (uint8*)MemMapper::ReserveMemory(nullptr, (size_t)0x200000000, MemMapper::PAGE_PERMISSION::P_RW);
+		if (reservation)
+		{
+			uint8* aligned = (uint8*)(((uintptr_t)reservation + 0xFFFFFFFFull) & ~(uintptr_t)0xFFFFFFFFull);
+			uint8* reservationEnd = reservation + 0x200000000ull;
+			if (aligned > reservation)
+				MemMapper::FreeReservation(reservation, aligned - reservation);
+			if (reservationEnd > aligned + 0x100000000ull)
+				MemMapper::FreeReservation(aligned + 0x100000000ull, reservationEnd - (aligned + 0x100000000ull));
+			memory_base = aligned;
+		}
+	}
+#endif
 	if(!memory_base)
 		memory_base = (uint8*)MemMapper::ReserveMemory(nullptr, (size_t)0x100000000, MemMapper::PAGE_PERMISSION::P_RW);
 	if( !memory_base )
@@ -526,4 +542,35 @@ namespace MMU
 	}
 
 
+}
+
+static bool _memory_pageIsZero(const uint8* page)
+{
+	const uint64* p = (const uint64*)page;
+	for (size_t i = 0; i < 4096 / 8; i += 8)
+	{
+		if ((p[i] | p[i + 1] | p[i + 2] | p[i + 3] | p[i + 4] | p[i + 5] | p[i + 6] | p[i + 7]) != 0)
+			return false;
+	}
+	return true;
+}
+
+void memory_setLazy(void* dst, uint8 value, size_t size)
+{
+	if (value != 0 || size < 4 * 4096)
+	{
+		memset(dst, value, size);
+		return;
+	}
+	uint8* p = (uint8*)dst;
+	uint8* end = p + size;
+	uint8* firstPage = (uint8*)(((uintptr_t)p + 4095) & ~(uintptr_t)4095);
+	uint8* lastPage = (uint8*)((uintptr_t)end & ~(uintptr_t)4095);
+	memset(p, 0, firstPage - p);
+	for (uint8* page = firstPage; page < lastPage; page += 4096)
+	{
+		if (!_memory_pageIsZero(page))
+			memset(page, 0, 4096);
+	}
+	memset(lastPage, 0, end - lastPage);
 }

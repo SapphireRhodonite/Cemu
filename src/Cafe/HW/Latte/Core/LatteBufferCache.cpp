@@ -1531,6 +1531,8 @@ void LatteBufferCache_removeSingleNodeFromTree(BufferCacheNode* node)
 
 BufferCacheNode* LatteBufferCache_reserveRange(MPTR physAddress, uint32 size)
 {
+	if (size == 0) [[unlikely]]
+		size = 1;
 	MPTR rangeStart = physAddress - (physAddress % CACHE_PAGE_SIZE);
 	MPTR rangeEnd = (physAddress + size + CACHE_PAGE_SIZE_M1) & ~CACHE_PAGE_SIZE_M1;
 

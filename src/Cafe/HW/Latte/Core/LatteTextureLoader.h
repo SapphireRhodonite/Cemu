@@ -44,6 +44,13 @@ void decodeBC1Block(uint8* inputData, float* output4x4RGBA);
 void decodeBC2Block_UNORM(uint8* inputData, float* imageRGBA);
 void decodeBC3Block_UNORM(uint8* inputData, float* imageRGBA);
 void decodeBC4Block_UNORM(uint8* blockStorage, float* rOutput);
+void decodeBC4Block_SNORM(uint8* blockStorage, float* rOutput);
+inline uint8 bcDecodedToByte(float v, bool snorm)
+{
+	if (snorm)
+		return (uint8)(sint8)std::lround(std::clamp(v, -1.0f, 1.0f) * 127.0f);
+	return (uint8)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f);
+}
 void decodeBC5Block_UNORM(uint8* blockStorage, float* rgOutput);
 void decodeBC5Block_SNORM(uint8* blockStorage, float* rgOutput);
 using decodingFn = void (uint8 *, float *);
@@ -1548,6 +1555,42 @@ public:
 	}
 };
 
+class TextureDecoder_A2_B10_G10_R10_UNORM_To_A2B10G10R10 : public TextureDecoder, public SingletonClass<TextureDecoder_A2_B10_G10_R10_UNORM_To_A2B10G10R10>
+{
+public:
+	sint32 getBytesPerTexel(LatteTextureLoaderCtx* textureLoader) override
+	{
+		return 4;
+	}
+
+	static uint32 convert(uint32 v)
+	{
+		return ((v >> 22) & 0x3FF) | (((v >> 12) & 0x3FF) << 10) | (((v >> 2) & 0x3FF) << 20) | ((v & 0x3) << 30);
+	}
+
+	void decode(LatteTextureLoaderCtx* textureLoader, uint8* outputData) override
+	{
+		for (sint32 y = 0; y < textureLoader->height; y += textureLoader->stepY)
+		{
+			for (sint32 x = 0; x < textureLoader->width; x += textureLoader->stepX)
+			{
+				uint8* blockData = LatteTextureLoader_GetInput(textureLoader, x, y);
+				sint32 pixelOffset = (x + y * textureLoader->width) * sizeof(uint32);
+				*(uint32*)(outputData + pixelOffset) = convert(*(uint32*)blockData);
+			}
+		}
+	}
+
+	void decodePixelToRGBA(uint8* blockData, uint8* outputPixel, uint8 blockOffsetX, uint8 blockOffsetY) override
+	{
+		const uint32 v = convert(*(uint32*)blockData);
+		*(outputPixel + 0) = (uint8)(((v >> 0) & 0x3FF) >> 2);
+		*(outputPixel + 1) = (uint8)(((v >> 10) & 0x3FF) >> 2);
+		*(outputPixel + 2) = (uint8)(((v >> 20) & 0x3FF) >> 2);
+		*(outputPixel + 3) = (uint8)(((v >> 30) & 0x3) * 85);
+	}
+};
+
 class TextureDecoder_R11_G11_B10_FLOAT : public TextureDecoder, public SingletonClass<TextureDecoder_R11_G11_B10_FLOAT>
 {
 public:
@@ -2101,7 +2144,8 @@ public:
 };
 
 
-class TextureDecoder_BC4_To_R8 : public TextureDecoder, public SingletonClass<TextureDecoder_BC4_To_R8>
+template<decodingFn fn>
+class TextureDecoder_BC4_To_R8 : public TextureDecoder, public SingletonClass<TextureDecoder_BC4_To_R8<fn>>
 {
 public:
 
@@ -2121,7 +2165,7 @@ public:
 				sint32 blockSizeY = (std::min)(4, textureLoader->height - y);
 				// decode 4x4 pixels at once
 				float rBlock[4 * 4 * 1];
-				decodeBC4Block_UNORM(blockData, rBlock);
+				fn(blockData, rBlock);
 
 				for (sint32 py = 0; py < blockSizeY; py++)
 				{
@@ -2130,7 +2174,7 @@ public:
 					{
 						sint32 pixelOffset = (x + px + yc * textureLoader->width); // write to target buffer
 						float red = rBlock[(px + py * 4) * 1 + 0];
-						*(outputData + pixelOffset + 0) = (uint8)(red * 255);
+						*(outputData + pixelOffset + 0) = bcDecodedToByte(red, fn == decodeBC4Block_SNORM);
 					}
 				}
 			}
@@ -2215,8 +2259,8 @@ public:
 						sint32 pixelOffset = (x + px + yc * textureLoader->width) * 2; // write to target buffer
 						float red = rgBlock[(px + py * 4) * 2 + 0];
 						float green = rgBlock[(px + py * 4) * 2 + 1];
-						*(outputData + pixelOffset + 0) = (uint8)(red * 255);
-						*(outputData + pixelOffset + 1) = (uint8)(green * 255);
+						*(outputData + pixelOffset + 0) = bcDecodedToByte(red, fn == decodeBC5Block_SNORM);
+						*(outputData + pixelOffset + 1) = bcDecodedToByte(green, fn == decodeBC5Block_SNORM);
 					}
 				}
 			}

@@ -9,6 +9,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_FS.h"
 #include "Cafe/OS/libs/coreinit/coreinit_Time.h"
 #include "Cafe/OS/libs/vpad/vpad.h"
+#include "input/InputManager.h"
 #include "OS/libs/coreinit/coreinit_DynLoad.h"
 
 namespace nn
@@ -473,6 +474,32 @@ namespace erreula
 				hasRightButtonPressed = ImGui::Button(button2.c_str(), { width2, 0 });
 				break;
 			}
+			}
+			{
+				static bool s_prevA = true, s_prevB = true;
+				bool aDown = false, bDown = false;
+				auto& inputManager = InputManager::instance();
+				for (size_t i = 0; i < InputManager::kMaxController; ++i)
+				{
+					const auto controller = inputManager.get_controller(i);
+					if (!controller)
+						continue;
+					aDown |= controller->is_a_down();
+					bDown |= controller->is_b_down();
+				}
+				if (g_errEula.errEulaInstance->GetState() == ErrEulaState::Visible)
+				{
+					if (aDown && !s_prevA)
+						hasLeftButtonPressed = true;
+					if (bDown && !s_prevB && appearArg.errorType == ErrorDialogType::TextTwoButton)
+						hasRightButtonPressed = true;
+					s_prevA = aDown;
+					s_prevB = bDown;
+				}
+				else
+				{
+					s_prevA = s_prevB = true;
+				}
 			}
 			if (!g_errEula.errEulaInstance->IsDecideSelectButtonError())
 			{

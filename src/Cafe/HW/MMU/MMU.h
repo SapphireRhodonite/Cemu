@@ -9,6 +9,7 @@ void memory_enableOverlayArena();
 void memory_enableHBLELFCodeArea();
 uint32 memory_getVirtualOffsetFromPointer(void* ptr);
 uint8* memory_getPointerFromVirtualOffset(uint32 virtualOffset);
+void memory_setLazy(void* dst, uint8 value, size_t size);
 uint8* memory_getPointerFromVirtualOffsetAllowNull(uint32 virtualOffset);
 
 uint8* memory_getPointerFromPhysicalOffset(uint32 physicalOffset);

@@ -13,6 +13,7 @@ bool InitializeDeviceVulkan(VkDevice device);
 
 #if BOOST_PLAT_ANDROID
 bool SupportsLoadingCustomDriver();
+bool FallBackToSystemVulkan();
 #endif
 
 extern bool g_vulkan_available;

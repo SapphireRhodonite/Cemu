@@ -6,6 +6,9 @@
 
 #include <string>
 #include <mutex>
+#if !BOOST_OS_WINDOWS
+#include <unistd.h>
+#endif
 
 template <typename T>
 concept HasConstCharConstructor = requires { T(std::declval<const char*>()); };
@@ -435,8 +438,16 @@ public:
 			cemuLog_logDebug(LogType::Force, "XMLConfig::Save > SaveFile {}", error);
 
 		fflush(file);
+#if !BOOST_OS_WINDOWS
+		fsync(fileno(file));
+#endif
 		fclose(file);
 
+		if (!success)
+		{
+			fs::remove(tmp_name, err);
+			return false;
+		}
 		fs::rename(tmp_name, filename, err);
 		if(err)
 		{

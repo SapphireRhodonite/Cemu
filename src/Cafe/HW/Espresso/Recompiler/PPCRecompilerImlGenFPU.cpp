@@ -267,6 +267,15 @@ bool PPCRecompilerImlGen_FDIV(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	return true;
 }
 
+static bool _UseFusedMultiplyAdd()
+{
+#if defined(__aarch64__)
+	return true;
+#else
+	return false;
+#endif
+}
+
 bool PPCRecompilerImlGen_FMADD(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
 	sint32 frD, frA, frB, frC;
@@ -275,6 +284,11 @@ bool PPCRecompilerImlGen_FMADD(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMADD, fprD, fprA, fprB, fprC);
+		return true;
+	}
 	// if frB is already in frD we need a temporary register to store the product of frA*frC
 	if( frB == frD )
 	{
@@ -313,6 +327,11 @@ bool PPCRecompilerImlGen_FMSUB(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMSUB, fprD, fprA, fprB, fprC);
+		return true;
+	}
 	if( frB == frD )
 	{
 		// if frB is already in frD we need a temporary register to store the product of frA*frC
@@ -348,6 +367,11 @@ bool PPCRecompilerImlGen_FNMSUB(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FNMSUB, fprD, fprA, fprB, fprC);
+		return true;
+	}
 	// if frB is already in frD we need a temporary register to store the product of frA*frC
 	if( frB == frD )
 	{
@@ -498,6 +522,13 @@ bool PPCRecompilerImlGen_FMADDS(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMADD, fprD, fprA, fprB, fprC);
+		PPRecompilerImmGen_roundToSinglePrecision(ppcImlGenContext, fprD);
+		PSE_CopyResultToPs1();
+		return true;
+	}
 	// if none of the operand registers overlap with the result register then we can avoid the usage of a temporary register
 	IMLReg fprRegisterTemp;
 	if( frD != frA && frD != frB && frD != frC )
@@ -525,6 +556,13 @@ bool PPCRecompilerImlGen_FMSUBS(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FMSUB, fprD, fprA, fprB, fprC);
+		PPRecompilerImmGen_roundToSinglePrecision(ppcImlGenContext, fprD);
+		PSE_CopyResultToPs1();
+		return true;
+	}
 
 	IMLReg fprRegisterTemp;
 	// if none of the operand registers overlap with the result register then we can avoid the usage of a temporary register
@@ -553,6 +591,13 @@ bool PPCRecompilerImlGen_FNMSUBS(ppcImlGenContext_t* ppcImlGenContext, uint32 op
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	if (_UseFusedMultiplyAdd())
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_FNMSUB, fprD, fprA, fprB, fprC);
+		PPRecompilerImmGen_roundToSinglePrecision(ppcImlGenContext, fprD);
+		PSE_CopyResultToPs1();
+		return true;
+	}
 	IMLReg fprRegisterTemp;
 	// if none of the operand registers overlap with the result register then we can avoid the usage of a temporary register
 	if( frD != frA && frD != frB && frD != frC )
@@ -571,10 +616,11 @@ bool PPCRecompilerImlGen_FNMSUBS(ppcImlGenContext_t* ppcImlGenContext, uint32 op
 	return true;
 }
 
+bool PPCRecompilerImlGen_FCMPU(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode);
+
 bool PPCRecompilerImlGen_FCMPO(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
-	// Not implemented
-	return false;
+	return PPCRecompilerImlGen_FCMPU(ppcImlGenContext, opcode);
 }
 
 bool PPCRecompilerImlGen_FCMPU(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
@@ -691,6 +737,10 @@ bool PPCRecompilerImlGen_FSEL(ppcImlGenContext_t* ppcImlGenContext, uint32 opcod
 	DefinePS0(fprB, frB);
 	DefinePS0(fprC, frC);
 	DefinePS0(fprD, frD);
+	DefinePS1(fprBps1, frB);
+	DefinePS1(fprCps1, frC);
+	DefinePS1(fprDps1, frD);
+	ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_SELECT, fprDps1, fprA, fprBps1, fprCps1);
 	ppcImlGenContext->emitInst().make_fpr_r_r_r_r(IMLOperation::OP_FPR_SELECT, fprD, fprA, fprB, fprC);
 	return true;
 }
@@ -811,6 +861,18 @@ void PPCRecompilerImlGen_EmitPSQLoadCase(ppcImlGenContext_t* ppcImlGenContext, s
 	}
 }
 
+static bool PPCRecompilerImlGen_PSQLoad(ppcImlGenContext_t* ppcImlGenContext, sint32 frD, sint32 gqrIndex, bool readPS1, IMLReg gprA, sint32 imm, IMLReg gprIndex = IMLREG_INVALID);
+static bool PPCRecompilerImlGen_PSQStore(ppcImlGenContext_t* ppcImlGenContext, sint32 frD, sint32 gqrIndex, bool storePS1, IMLReg gprA, sint32 imm, IMLReg gprIndex = IMLREG_INVALID);
+
+static IMLReg PPCRecompilerImlGen_PSQIndexedAddress(ppcImlGenContext_t* ppcImlGenContext, IMLReg gprA, IMLReg gprIndex)
+{
+	if (!gprIndex.IsValid())
+		return gprA;
+	IMLReg gprEA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_TEMPORARY + 3);
+	ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_ADD, gprEA, gprA, gprIndex);
+	return gprEA;
+}
+
 // PSQ_L and PSQ_LU
 bool PPCRecompilerImlGen_PSQ_L(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode, bool withUpdate)
 {
@@ -824,17 +886,22 @@ bool PPCRecompilerImlGen_PSQ_L(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	bool readPS1 = (opcode & 0x8000) == false;
 
 	IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0+rA);
+	if (withUpdate)
+	{
+		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_ADD, gprA, gprA, (sint32)imm);
+		imm = 0;
+	}
+	return PPCRecompilerImlGen_PSQLoad(ppcImlGenContext, frD, gqrIndex, readPS1, gprA, (sint32)imm);
+}
+
+static bool PPCRecompilerImlGen_PSQLoad(ppcImlGenContext_t* ppcImlGenContext, sint32 frD, sint32 gqrIndex, bool readPS1, IMLReg gprA, sint32 imm, IMLReg gprIndex)
+{
 	DefinePS0(fprDPS0, frD);
 	DefinePS1(fprDPS1, frD);
 	if (!readPS1)
 	{
 		// if PS1 is not explicitly read then set it to 1.0
 		ppcImlGenContext->emitInst().make_fpr_r(IMLOperation::OP_FPR_LOAD_ONE, fprDPS1);
-	}
-	if (withUpdate)
-	{
-		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_ADD, gprA, gprA, (sint32)imm);
-		imm = 0;
 	}
 	uint32 knownGQRValue = 0;
 	if ( !PPCRecompiler_isUGQRValueKnown(ppcImlGenContext, gqrIndex, knownGQRValue) )
@@ -851,7 +918,7 @@ bool PPCRecompilerImlGen_PSQ_L(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 		for (sint32 i=0; i<5; i++)
 		{
 			IMLRedirectInstOutput outputToCase(ppcImlGenContext, caseSegment[i]); // while this is in scope, instructions go to caseSegment[i]
-			PPCRecompilerImlGen_EmitPSQLoadCase(ppcImlGenContext, gqrIndex, static_cast<Espresso::PSQ_LOAD_TYPE>(compareValues[i]), readPS1, gprA, imm, fprDPS0, fprDPS1);
+			PPCRecompilerImlGen_EmitPSQLoadCase(ppcImlGenContext, gqrIndex, static_cast<Espresso::PSQ_LOAD_TYPE>(compareValues[i]), readPS1, PPCRecompilerImlGen_PSQIndexedAddress(ppcImlGenContext, gprA, gprIndex), imm, fprDPS0, fprDPS1);
 			// create the case jump instructions here because we need to add it last
 			caseSegment[i]->AppendInstruction()->make_jump();
 		}
@@ -871,7 +938,7 @@ bool PPCRecompilerImlGen_PSQ_L(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 		return false;
 	}
 
-	PPCRecompilerImlGen_EmitPSQLoadCase(ppcImlGenContext, gqrIndex, type, readPS1, gprA, imm, fprDPS0, fprDPS1);
+	PPCRecompilerImlGen_EmitPSQLoadCase(ppcImlGenContext, gqrIndex, type, readPS1, PPCRecompilerImlGen_PSQIndexedAddress(ppcImlGenContext, gprA, gprIndex), imm, fprDPS0, fprDPS1);
 	return true;
 }
 
@@ -959,14 +1026,18 @@ bool PPCRecompilerImlGen_PSQ_ST(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 	bool storePS1 = (opcode & 0x8000) == false;
 
 	IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0+rA);
-	DefinePS0(fprDPS0, frD);
-	IMLReg fprDPS1 = storePS1 ? _GetFPRRegPS1(ppcImlGenContext, frD) : IMLREG_INVALID;
-
 	if (withUpdate)
 	{
 		ppcImlGenContext->emitInst().make_r_r_s32(IMLOperation::OP_ADD, gprA, gprA, (sint32)imm);
 		imm = 0;
 	}
+	return PPCRecompilerImlGen_PSQStore(ppcImlGenContext, frD, gqrIndex, storePS1, gprA, (sint32)imm);
+}
+
+static bool PPCRecompilerImlGen_PSQStore(ppcImlGenContext_t* ppcImlGenContext, sint32 frD, sint32 gqrIndex, bool storePS1, IMLReg gprA, sint32 imm, IMLReg gprIndex)
+{
+	DefinePS0(fprDPS0, frD);
+	IMLReg fprDPS1 = storePS1 ? _GetFPRRegPS1(ppcImlGenContext, frD) : IMLREG_INVALID;
 
 	uint32 gqrValue = 0;
 	if ( !PPCRecompiler_isUGQRValueKnown(ppcImlGenContext, gqrIndex, gqrValue) )
@@ -983,7 +1054,7 @@ bool PPCRecompilerImlGen_PSQ_ST(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 		for (sint32 i=0; i<5; i++)
 		{
 			IMLRedirectInstOutput outputToCase(ppcImlGenContext, caseSegment[i]); // while this is in scope, instructions go to caseSegment[i]
-			PPCRecompilerImlGen_EmitPSQStoreCase(ppcImlGenContext, gqrIndex, static_cast<Espresso::PSQ_LOAD_TYPE>(compareValues[i]), storePS1, gprA, imm, fprDPS0, fprDPS1);
+			PPCRecompilerImlGen_EmitPSQStoreCase(ppcImlGenContext, gqrIndex, static_cast<Espresso::PSQ_LOAD_TYPE>(compareValues[i]), storePS1, PPCRecompilerImlGen_PSQIndexedAddress(ppcImlGenContext, gprA, gprIndex), imm, fprDPS0, fprDPS1);
 			ppcImlGenContext->emitInst().make_jump(); // finalize case
 		}
 		return true;
@@ -1000,8 +1071,48 @@ bool PPCRecompilerImlGen_PSQ_ST(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 		return false;
 	}
 
-	PPCRecompilerImlGen_EmitPSQStoreCase(ppcImlGenContext, gqrIndex, type, storePS1, gprA, imm, fprDPS0, fprDPS1);
+	PPCRecompilerImlGen_EmitPSQStoreCase(ppcImlGenContext, gqrIndex, type, storePS1, PPCRecompilerImlGen_PSQIndexedAddress(ppcImlGenContext, gprA, gprIndex), imm, fprDPS0, fprDPS1);
 	return true;
+}
+
+bool PPCRecompilerImlGen_PSQ_LX(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode, bool withUpdate)
+{
+	sint32 frD = (opcode >> 21) & 0x1F, rA = (opcode >> 16) & 0x1F, rB = (opcode >> 11) & 0x1F;
+	bool readPS1 = ((opcode >> 10) & 1) == 0;
+	sint32 gqrIndex = (opcode >> 7) & 7;
+	if (withUpdate && rA == 0)
+		return false;
+	IMLReg gprB = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rB);
+	if (withUpdate)
+	{
+		IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rA);
+		ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_ADD, gprA, gprA, gprB);
+		return PPCRecompilerImlGen_PSQLoad(ppcImlGenContext, frD, gqrIndex, readPS1, gprA, 0);
+	}
+	if (rA == 0)
+		return PPCRecompilerImlGen_PSQLoad(ppcImlGenContext, frD, gqrIndex, readPS1, gprB, 0);
+	IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rA);
+	return PPCRecompilerImlGen_PSQLoad(ppcImlGenContext, frD, gqrIndex, readPS1, gprA, 0, gprB);
+}
+
+bool PPCRecompilerImlGen_PSQ_STX(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode, bool withUpdate)
+{
+	sint32 frS = (opcode >> 21) & 0x1F, rA = (opcode >> 16) & 0x1F, rB = (opcode >> 11) & 0x1F;
+	bool storePS1 = ((opcode >> 10) & 1) == 0;
+	sint32 gqrIndex = (opcode >> 7) & 7;
+	if (withUpdate && rA == 0)
+		return false;
+	IMLReg gprB = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rB);
+	if (withUpdate)
+	{
+		IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rA);
+		ppcImlGenContext->emitInst().make_r_r_r(IMLOperation::OP_ADD, gprA, gprA, gprB);
+		return PPCRecompilerImlGen_PSQStore(ppcImlGenContext, frS, gqrIndex, storePS1, gprA, 0);
+	}
+	if (rA == 0)
+		return PPCRecompilerImlGen_PSQStore(ppcImlGenContext, frS, gqrIndex, storePS1, gprB, 0);
+	IMLReg gprA = PPCRecompilerImlGen_loadRegister(ppcImlGenContext, PPCREC_NAME_R0 + rA);
+	return PPCRecompilerImlGen_PSQStore(ppcImlGenContext, frS, gqrIndex, storePS1, gprA, 0, gprB);
 }
 
 // PS_MULS0 and PS_MULS1
@@ -1521,6 +1632,27 @@ bool PPCRecompilerImlGen_PS_ABS(ppcImlGenContext_t* ppcImlGenContext, uint32 opc
 
 	ppcImlGenContext->emitInst().make_fpr_r(IMLOperation::OP_FPR_ABS, fprDps0);
 	ppcImlGenContext->emitInst().make_fpr_r(IMLOperation::OP_FPR_ABS, fprDps1);
+	return true;
+}
+
+bool PPCRecompilerImlGen_PS_NABS(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
+{
+	sint32 frD, frB;
+	frB = (opcode>>11)&0x1F;
+	frD = (opcode>>21)&0x1F;
+
+	DefinePS0(fprBps0, frB);
+	DefinePS1(fprBps1, frB);
+	DefinePS0(fprDps0, frD);
+	DefinePS1(fprDps1, frD);
+
+	if (frB != frD)
+	{
+		ppcImlGenContext->emitInst().make_fpr_r_r(IMLOperation::OP_FPR_ASSIGN, fprDps0, fprBps0);
+		ppcImlGenContext->emitInst().make_fpr_r_r(IMLOperation::OP_FPR_ASSIGN, fprDps1, fprBps1);
+	}
+	ppcImlGenContext->emitInst().make_fpr_r(IMLOperation::OP_FPR_NEGATIVE_ABS, fprDps0);
+	ppcImlGenContext->emitInst().make_fpr_r(IMLOperation::OP_FPR_NEGATIVE_ABS, fprDps1);
 	return true;
 }
 

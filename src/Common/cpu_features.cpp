@@ -34,6 +34,29 @@ inline void cpuidex(int cpuInfo[4], int functionId, int subFunctionId) {
 
 #if defined(__aarch64__)
 #if BOOST_OS_LINUX
+#include <sys/auxv.h>
+#if __has_include(<asm/hwcap.h>)
+#include <asm/hwcap.h>
+#endif
+#ifndef HWCAP_AES
+#define HWCAP_AES (1 << 3)
+#endif
+#ifndef HWCAP_PMULL
+#define HWCAP_PMULL (1 << 4)
+#endif
+#ifndef HWCAP_CRC32
+#define HWCAP_CRC32 (1 << 7)
+#endif
+#ifndef HWCAP_ATOMICS
+#define HWCAP_ATOMICS (1 << 8)
+#endif
+#ifndef HWCAP_ASIMDHP
+#define HWCAP_ASIMDHP (1 << 10)
+#endif
+#ifndef HWCAP_ASIMDDP
+#define HWCAP_ASIMDDP (1 << 20)
+#endif
+
 std::string getCpuBrandNameLinux()
 {
 	static auto default_name = "unknown";
@@ -101,6 +124,17 @@ CPUFeaturesImpl::CPUFeaturesImpl()
 	m_cpuBrandName = getCpuBrandNameAndroid();
 #elif BOOST_OS_LINUX
 	m_cpuBrandName = getCpuBrandNameLinux();
+#endif
+#if BOOST_OS_LINUX
+	const unsigned long hwcap = getauxval(AT_HWCAP);
+	arm64.aes = (hwcap & HWCAP_AES) != 0;
+	arm64.pmull = (hwcap & HWCAP_PMULL) != 0;
+	arm64.crc32 = (hwcap & HWCAP_CRC32) != 0;
+	arm64.atomics = (hwcap & HWCAP_ATOMICS) != 0;
+	arm64.fp16 = (hwcap & HWCAP_ASIMDHP) != 0;
+	arm64.dotprod = (hwcap & HWCAP_ASIMDDP) != 0;
+#elif BOOST_OS_MACOS
+	arm64.aes = arm64.pmull = arm64.crc32 = arm64.atomics = arm64.fp16 = arm64.dotprod = true;
 #endif
 #endif
 
@@ -195,6 +229,21 @@ std::string CPUFeaturesImpl::GetCommaSeparatedExtensionList()
 		appendExt("AES-NI");
 	if(x86.invariant_tsc)
 		appendExt("INVARIANT-TSC");
+#if defined(__aarch64__)
+	appendExt("NEON");
+	if (arm64.aes)
+		appendExt("AES");
+	if (arm64.pmull)
+		appendExt("PMULL");
+	if (arm64.crc32)
+		appendExt("CRC32");
+	if (arm64.atomics)
+		appendExt("LSE");
+	if (arm64.fp16)
+		appendExt("FP16");
+	if (arm64.dotprod)
+		appendExt("DOTPROD");
+#endif
 	return tmp;
 }
 

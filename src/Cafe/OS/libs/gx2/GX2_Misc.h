@@ -31,6 +31,8 @@ namespace GX2
 
 	void GX2SetTVBuffer(void* imageBuffePtr, uint32 imageBufferSize, E_TVRES tvResolutionMode, uint32 surfaceFormat, E_TVBUFFERMODE bufferMode);
 	void GX2SetTVGamma(float gamma);
+	void GX2RegisterScanBuffer(uint32 scanTarget, MPTR imageBuffer, uint32 imageBufferSize);
+	uint32 GX2GetScanTargetOfAddress(MPTR address);
 
 	void GX2Invalidate(GX2InvalidationFlag invalidationFlags, MPTR invalidationAddr, uint32 invalidationSize);
 

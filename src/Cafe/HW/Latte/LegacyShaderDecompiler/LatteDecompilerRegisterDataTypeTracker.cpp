@@ -3,6 +3,7 @@
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerInstructions.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerInternal.h"
+#include "Cafe/HW/Latte/Renderer/Renderer.h"
 
 void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContext)
 {
@@ -20,6 +21,9 @@ void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContex
 	// determine register representation
 	if (shaderContext->analyzer.usesRelativeGPRWrite)
 	{
-		shaderContext->typeTracker.useArrayGPRs = true;
+		if (g_renderer && g_renderer->UseRelativeWriteSwitch() && !shaderContext->analyzer.usesRelativeGPRRead && !shaderContext->analyzer.relativeGPRWriteNeedsArray)
+			shaderContext->typeTracker.switchRelativeGPRWrites = true;
+		else
+			shaderContext->typeTracker.useArrayGPRs = true;
 	}
 }
