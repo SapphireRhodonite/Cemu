@@ -188,6 +188,7 @@ fun ControllerInputSettingsScreen(
             )
 
             EmulatedControllerType.WIIMOTE -> WiimoteControllerInputs(
+                controllerIndex = controllerIndex,
                 onInputClick = ::onInputClick,
                 onInputLongClick = ::onInputLongClick,
                 controlsMapping = controls,

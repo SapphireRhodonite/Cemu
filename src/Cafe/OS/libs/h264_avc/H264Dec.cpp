@@ -51,6 +51,9 @@ namespace H264
 			uint32 numFramesInFlight{0};
 			bool isFirstBegin{true};
 			bool isTryingToRecover{false};
+			bool hasPrevRefFrameNum{false};
+			uint8 log2MaxFrameNum{0};
+			uint32 prevRefFrameNum{0};
 		}decoderState;
 	};
 
@@ -197,6 +200,7 @@ namespace H264
 		uint32 pic_width_in_luma_samples{};
 		uint32 pic_height_in_map_units_x16{};
 		uint8 frame_mbs_only_flag{};
+		uint8 log2_max_frame_num{};
 	};
 
 	void H264Dec_parseScalingList(RBSPInputBitstream& stream, sint32 size)
@@ -246,6 +250,7 @@ namespace H264
 		uint32 log2MaxFrameNumMinus4 = stream.readUV_E();
 		if (log2MaxFrameNumMinus4 > 12)
 			return false;
+		ps.log2_max_frame_num = (uint8)(log2MaxFrameNumMinus4 + 4);
 		uint32 picOrderCntType = stream.readUV_E();
 		if (picOrderCntType > 2)
 			return false;
@@ -464,7 +469,8 @@ namespace H264
 			if( !session->GetFrameOutputIfReady(decodeResult) )
 				break;
 			// todo - output all frames in a single callback?
-			H264DoFrameOutputCallback(ctx, decodeResult);
+			if (decodeResult.hasFrame)
+				H264DoFrameOutputCallback(ctx, decodeResult);
 			ctx->decoderState.numFramesInFlight--;
 		}
 		cemu_assert_debug(ctx->decoderState.numFramesInFlight == 0); // no frames should be in flight anymore. Exact behavior is not well understood but we may have to output dummy frames if necessary
@@ -632,6 +638,56 @@ namespace H264
 		return false;
 	}
 
+	struct H264Dec_FrameNumInfo
+	{
+		bool isValid{};
+		bool isIDR{};
+		bool isReference{};
+		uint32 frameNum{};
+	};
+
+	H264Dec_FrameNumInfo H264Dec_ParseFrameNum(H264Context* ctx, uint8* streamData, sint32 length)
+	{
+		H264Dec_FrameNumInfo info;
+		NALInputBitstream nalStream(streamData, length);
+		RBSPInputBitstream rbspStream;
+		while (nalStream.getNextRBSP(rbspStream))
+		{
+			uint8 nalHeaderByte = rbspStream.readU8();
+			if ((nalHeaderByte & 0x80) != 0)
+				return info;
+			uint8 nalUnitType = nalHeaderByte & 0x1f;
+			if (nalUnitType == 7)
+			{
+				H264Dec_SeqParameterSet sps;
+				ctx->decoderState.log2MaxFrameNum = H264Dec_parseSequencePS(rbspStream, sps) ? sps.log2_max_frame_num : 0;
+			}
+			else if (nalUnitType == 1 || nalUnitType == 5)
+			{
+				if (ctx->decoderState.log2MaxFrameNum == 0)
+					return info;
+				rbspStream.readUV_E();
+				rbspStream.readUV_E();
+				rbspStream.readUV_E();
+				info.frameNum = rbspStream.readBits(ctx->decoderState.log2MaxFrameNum);
+				info.isIDR = nalUnitType == 5;
+				info.isReference = (nalHeaderByte & 0x60) != 0;
+				info.isValid = true;
+				return info;
+			}
+		}
+		return info;
+	}
+
+	bool H264Dec_ContinuesStream(H264Context* ctx, const H264Dec_FrameNumInfo& info)
+	{
+		if (!info.isValid || !ctx->decoderState.hasPrevRefFrameNum)
+			return false;
+		uint32 prev = ctx->decoderState.prevRefFrameNum;
+		uint32 next = (prev + 1) & ((1u << ctx->decoderState.log2MaxFrameNum) - 1);
+		return info.frameNum == prev || info.frameNum == next;
+	}
+
 	uint32 H264DECExecute(void* workMemory, void* imageOutput)
 	{
 		cemuLog_log(LogType::H264, "H264DECExecute(): [BEGIN]");
@@ -644,11 +700,17 @@ namespace H264
 			cemuLog_log(LogType::Force, "H264DECExecute(): Invalid session");
 			return 0;
 		}
+		H264Dec_FrameNumInfo frameNumInfo = H264Dec_ParseFrameNum(ctx, (uint8*)ctx->BitStream.ptr.GetPtr(), ctx->BitStream.length);
+		if (session->TakeDecodeError())
+		{
+			ctx->decoderState.isTryingToRecover = true;
+			ctx->decoderState.hasPrevRefFrameNum = false;
+		}
 		// if in recovery mode then return an error until we reach a IDR frame
 		if (ctx->decoderState.isTryingToRecover)
 		{
 			bool isIDR = IsIDRSlice((uint8*)ctx->BitStream.ptr.GetPtr(), ctx->BitStream.length);
-			if (isIDR)
+			if (isIDR || H264Dec_ContinuesStream(ctx, frameNumInfo))
 			{
 				ctx->decoderState.isTryingToRecover = false;
 			}
@@ -656,6 +718,11 @@ namespace H264
 			{
 				return 0x400; // error (figure out exact error code. Bit 0x80 indicates presence of frame?)
 			}
+		}
+		if (frameNumInfo.isValid && (frameNumInfo.isIDR || frameNumInfo.isReference))
+		{
+			ctx->decoderState.prevRefFrameNum = frameNumInfo.frameNum;
+			ctx->decoderState.hasPrevRefFrameNum = true;
 		}
 		// feed data to backend
 		session->QueueForDecode((uint8*)ctx->BitStream.ptr.GetPtr(), ctx->BitStream.length, ctx->BitStream.timestamp, imageOutput);
@@ -673,7 +740,8 @@ namespace H264
 				H264DecoderBackend::DecodeResult decodeResult;
 				if( !session->GetFrameOutputIfReady(decodeResult) )
 					continue;
-				H264DoFrameOutputCallback(ctx, decodeResult);
+				if (decodeResult.hasFrame)
+					H264DoFrameOutputCallback(ctx, decodeResult);
 				break;
 			}
 		}

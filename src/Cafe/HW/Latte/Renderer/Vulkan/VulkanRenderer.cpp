@@ -224,6 +224,9 @@ void VulkanRenderer::DetermineVendor()
 	if(driverId == VK_DRIVER_ID_MESA_RADV || driverId == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA)
 		m_vendor = GfxVendor::Mesa;
 	m_isPanVK = driverId == VK_DRIVER_ID_MESA_PANVK;
+	m_isTurnip = driverId == VK_DRIVER_ID_MESA_TURNIP;
+	m_isQualcommProprietary = driverId == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+	m_occlusionQueries.readResultsOnHost = driverId == VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
 
 	cemuLog_log(LogType::Force, "Using GPU: {}", properties.properties.deviceName);
 
@@ -890,6 +893,12 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 	// transform feedback ringbuffer
 	VkBufferUsageFlags xfbRingBufferUsage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
 	memoryManager->CreateBuffer(LatteStreamout_GetRingBufferSize(), xfbRingBufferUsage, 0, m_xfbRingBuffer, m_xfbRingBufferMemory);
+	if (memoryManager->CreateBuffer(LatteStreamout_GetRingBufferSize(), VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, m_xfbReadbackBuffer, m_xfbReadbackBufferMemory))
+	{
+		bufferPtr = nullptr;
+		vkMapMemory(m_logicalDevice, m_xfbReadbackBufferMemory, 0, VK_WHOLE_SIZE, 0, &bufferPtr);
+		m_xfbReadbackBufferPtr = (uint8*)bufferPtr;
+	}
 
 	// occlusion query result buffer
 	if (!memoryManager->CreateBuffer(OCCLUSION_QUERY_POOL_SIZE * sizeof(uint64), VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT, m_occlusionQueries.bufferQueryResults, m_occlusionQueries.memoryQueryResults))
@@ -956,6 +965,7 @@ VulkanRenderer::~VulkanRenderer()
 	memoryManager->DeleteBuffer(m_uniformVarBuffer, m_uniformVarBufferMemory);
 	memoryManager->DeleteBuffer(m_textureReadbackBuffer, m_textureReadbackBufferMemory);
 	memoryManager->DeleteBuffer(m_xfbRingBuffer, m_xfbRingBufferMemory);
+	memoryManager->DeleteBuffer(m_xfbReadbackBuffer, m_xfbReadbackBufferMemory);
 	memoryManager->DeleteBuffer(m_occlusionQueries.bufferQueryResults, m_occlusionQueries.memoryQueryResults);
 	memoryManager->DeleteBuffer(m_bufferCache, m_bufferCacheMemory);
 
@@ -2164,6 +2174,7 @@ bool VulkanRenderer::ImguiBegin(bool mainWindow)
 
 	draw_endRenderPass();
 	m_state.currentPipeline = VK_NULL_HANDLE;
+	m_state.feedbackLoopImageAspect = 0xFFFFFFFF;
 
 	ImGui_ImplVulkan_CreateFontsTexture(m_state.currentCommandBuffer);
 	ImGui_ImplVulkan_NewFrame(m_state.currentCommandBuffer, chainInfo.m_swapchainFramebuffers[chainInfo.swapchainImageIndex], chainInfo.getExtent());
@@ -3522,6 +3533,7 @@ void VulkanRenderer::DrawBackbufferQuad(LatteTextureView* texView, RendererOutpu
 
 	vkCmdBindPipeline(m_state.currentCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	m_state.currentPipeline = pipeline;
+	m_state.feedbackLoopImageAspect = 0xFFFFFFFF;
 
 	auto outputUniforms = shader->FillUniformBlockBuffer(*texView, {imageWidth, imageHeight}, padView);
 
@@ -3802,6 +3814,8 @@ void VulkanRenderer::texture_clearColorSlice(LatteTexture* hostTexture, sint32 s
 void VulkanRenderer::texture_clearDepthSlice(LatteTexture* hostTexture, uint32 sliceIndex, sint32 mipIndex, bool clearDepth, bool clearStencil, float depthValue, uint32 stencilValue)
 {
 	draw_endRenderPass(); // vkCmdClearDepthStencilImage must not be inside renderpass
+	if (m_isQualcommProprietary)
+		Flush(false);
 
 	auto vkTexture = (LatteTextureVk*)hostTexture;
 
@@ -4248,6 +4262,24 @@ void VulkanRenderer::bufferCache_copyStreamoutToMainBuffer(uint32 srcOffset, uin
 	vkCmdCopyBuffer(m_state.currentCommandBuffer, m_xfbRingBuffer, dstBuffer, 1, &bufferCopy);
 
 	barrier_sequentializeTransfer();
+}
+
+bool VulkanRenderer::streamout_readback(sint32 ringBufferOffset, uint8* output, uint32 size)
+{
+	if (!m_xfbReadbackBufferPtr)
+		return false;
+	draw_endRenderPass();
+	barrier_bufferRange<BUFFER_SHADER_WRITE, TRANSFER_READ>(m_xfbRingBuffer, ringBufferOffset, size);
+	barrier_sequentializeTransfer();
+	VkBufferCopy bufferCopy{};
+	bufferCopy.srcOffset = ringBufferOffset;
+	bufferCopy.dstOffset = 0;
+	bufferCopy.size = size;
+	vkCmdCopyBuffer(m_state.currentCommandBuffer, m_xfbRingBuffer, m_xfbReadbackBuffer, 1, &bufferCopy);
+	barrier_bufferRange<TRANSFER_WRITE, HOST_READ>(m_xfbReadbackBuffer, 0, size);
+	WaitCommandBufferFinished(GetCurrentCommandBufferId());
+	memcpy(output, m_xfbReadbackBufferPtr, size);
+	return true;
 }
 
 void VulkanRenderer::AppendOverlayDebugInfo()

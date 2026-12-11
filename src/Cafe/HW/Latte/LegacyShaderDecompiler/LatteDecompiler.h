@@ -180,6 +180,7 @@ struct LatteDecompilerShader
 	// analyzer stage (misc)
 	std::bitset<LATTE_NUM_STREAMOUT_BUFFER> streamoutBufferWriteMask;
 	bool hasStreamoutBufferWrite{ false };
+	uint32 loopConstMask{ 0 };
 	// output code
 	class StringBuf* strBuf_shaderSource{ nullptr };
 	// separable shaders

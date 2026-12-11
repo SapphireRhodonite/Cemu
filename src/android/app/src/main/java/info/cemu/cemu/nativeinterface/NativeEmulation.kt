@@ -59,4 +59,13 @@ object NativeEmulation {
 
     @JvmStatic
     external fun supportsLoadingCustomDriver(): Boolean
+
+    object NfcTouchTagError {
+        const val NONE: Int = 0
+        const val NO_ACCESS: Int = 1
+        const val INVALID_FILE_FORMAT: Int = 2
+    }
+
+    @JvmStatic
+    external fun touchNfcTagFromFile(path: String): Int
 }

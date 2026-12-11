@@ -48,6 +48,9 @@ struct
 	uint32 vertexCount;
 	uint32 instanceCount;
 	uint32 streamoutWriteMask;
+	MPTR indexData;
+	Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType;
+	uint32 indexedSlotCount;
 	struct
 	{
 		bool isActive;
@@ -74,7 +77,24 @@ uint32 LatteStreamout_getBufferWriteRangeSize(uint32 streamoutBufferIndex)
 	return writeSize;
 }
 
-void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount)
+static uint32 LatteStreamout_getIndex(uint32 index)
+{
+	using E_INDEX_TYPE = Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE;
+	void* indexData = memory_getPointerFromVirtualOffset(activeStreamoutOperation.indexData);
+	switch (activeStreamoutOperation.indexType)
+	{
+	case E_INDEX_TYPE::U16_LE:
+		return ((uint16*)indexData)[index];
+	case E_INDEX_TYPE::U32_LE:
+		return ((uint32*)indexData)[index];
+	case E_INDEX_TYPE::U16_BE:
+		return _swapEndianU16(((uint16*)indexData)[index]);
+	default:
+		return _swapEndianU32(((uint32*)indexData)[index]);
+	}
+}
+
+void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount, MPTR indexData, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType)
 {
 	if (LatteGPUState.contextRegister[mmVGT_STRMOUT_EN] == 0)
 	{
@@ -114,6 +134,16 @@ void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount)
 				streamoutWriteMask |= (1 << i);
 	}
 	activeStreamoutOperation.streamoutWriteMask = streamoutWriteMask;
+	activeStreamoutOperation.indexData = indexData;
+	activeStreamoutOperation.indexType = indexType;
+	activeStreamoutOperation.indexedSlotCount = 0;
+	if (!geometryShader && instanceCount == 1 && indexData != MPTR_NULL && indexType != Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE::AUTO)
+	{
+		uint32 maxIndex = 0;
+		for (uint32 k = 0; k < count; k++)
+			maxIndex = std::max(maxIndex, LatteStreamout_getIndex(k));
+		activeStreamoutOperation.indexedSlotCount = maxIndex + 1;
+	}
 	// bind streamout buffers
 	for (uint32 i = 0; i < LATTE_NUM_STREAMOUT_BUFFER; i++)
 	{
@@ -127,7 +157,10 @@ void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount)
 		uint32 bufferOffset = LatteGPUState.contextRegister[mmVGT_STRMOUT_BUFFER_OFFSET_0 + i * 4] << 2;
 		uint32 streamoutWriteSize = LatteStreamout_getBufferWriteRangeSize(i);
 		uint32 rangeAddr = bufferBaseMPTR + bufferOffset;
-		sint32 ringBufferOffset = LatteStreamout_allocateGPURingbufferMem(streamoutWriteSize); // allocate memory for the entire streamout write
+		uint32 bufferStride = LatteGPUState.contextRegister[mmVGT_STRMOUT_VTX_STRIDE_0 + i * 4] << 2;
+		if ((uint64)activeStreamoutOperation.indexedSlotCount * bufferStride > (uint64)LatteStreamout_GetRingBufferSize() || bufferStride == 0)
+			activeStreamoutOperation.indexedSlotCount = 0;
+		sint32 ringBufferOffset = LatteStreamout_allocateGPURingbufferMem(std::max(streamoutWriteSize, activeStreamoutOperation.indexedSlotCount * bufferStride)); // allocate memory for the entire streamout write
 		// calculate write size after bounding it to the buffer
 		uint32 remainingBytesToWrite = bufferOffset > bufferSize ? 0 : (bufferSize - bufferOffset);
 		uint32 rangeSize = std::min(streamoutWriteSize, remainingBytesToWrite);
@@ -143,6 +176,21 @@ void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount)
 	_transformFeedbackIsActive = true;
 }
 
+static bool LatteStreamout_writeIndexedVertices(uint32 bufferIndex)
+{
+	static std::vector<uint8> slotData;
+	auto& bufferWrite = activeStreamoutOperation.streamoutBufferWrite[bufferIndex];
+	uint32 bufferStride = LatteGPUState.contextRegister[mmVGT_STRMOUT_VTX_STRIDE_0 + bufferIndex * 4] << 2;
+	slotData.resize(activeStreamoutOperation.indexedSlotCount * bufferStride);
+	if (!g_renderer->streamout_readback(bufferWrite.ringBufferOffset, slotData.data(), (uint32)slotData.size()))
+		return false;
+	uint8* output = memory_getPointerFromPhysicalOffset(bufferWrite.rangeAddr);
+	uint32 vertexCount = bufferWrite.rangeSize / bufferStride;
+	for (uint32 k = 0; k < vertexCount; k++)
+		memcpy(output + k * bufferStride, slotData.data() + LatteStreamout_getIndex(k) * bufferStride, bufferStride);
+	return true;
+}
+
 void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode)
 {
 	if (_transformFeedbackIsActive)
@@ -154,7 +202,12 @@ void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode)
 				continue;
 			if (activeStreamoutOperation.streamoutBufferWrite[i].rangeSize > 0)
 			{
-				if(useDirectMemoryMode)
+				if (activeStreamoutOperation.indexedSlotCount != 0 && LatteStreamout_writeIndexedVertices(i))
+				{
+					if (!useDirectMemoryMode)
+						LatteBufferCache_invalidate(activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize);
+				}
+				else if(useDirectMemoryMode)
 					g_renderer->bufferCache_copyStreamoutToMainBuffer(activeStreamoutOperation.streamoutBufferWrite[i].ringBufferOffset, activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize);
 				else
 					LatteBufferCache_copyStreamoutDataToCache(activeStreamoutOperation.streamoutBufferWrite[i].rangeAddr, activeStreamoutOperation.streamoutBufferWrite[i].rangeSize, activeStreamoutOperation.streamoutBufferWrite[i].ringBufferOffset);

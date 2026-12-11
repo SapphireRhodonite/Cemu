@@ -86,7 +86,8 @@ void LatteQueryObjectVk::endFragment()
 	uint32 queryIndex = list_queryFragments.back().queryIndex;
 	vkCmdEndQuery(m_rendererVk->m_state.currentCommandBuffer, m_rendererVk->m_occlusionQueries.queryPool, queryIndex);
 
-	vkCmdCopyQueryPoolResults(m_rendererVk->m_state.currentCommandBuffer, m_rendererVk->m_occlusionQueries.queryPool, queryIndex, 1, m_rendererVk->m_occlusionQueries.bufferQueryResults, queryIndex * sizeof(uint64), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+	if (!m_rendererVk->m_occlusionQueries.readResultsOnHost)
+		vkCmdCopyQueryPoolResults(m_rendererVk->m_state.currentCommandBuffer, m_rendererVk->m_occlusionQueries.queryPool, queryIndex, 1, m_rendererVk->m_occlusionQueries.bufferQueryResults, queryIndex * sizeof(uint64), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
 	list_queryFragments.back().m_finishCommandBuffer = m_rendererVk->GetCurrentCommandBufferId();
 	list_queryFragments.back().isFinished = true;
 	m_hasActiveFragment = false;
@@ -102,7 +103,12 @@ void LatteQueryObjectVk::handleFinishedFragments()
 			break;
 		if (!m_rendererVk->HasCommandBufferFinished(it.m_finishCommandBuffer))
 			break;
-		m_acccumulatedSum += m_rendererVk->m_occlusionQueries.ptrQueryResults[it.queryIndex];
+		uint64 numSamplesPassed = 0;
+		if (m_rendererVk->m_occlusionQueries.readResultsOnHost)
+			vkGetQueryPoolResults(m_rendererVk->m_logicalDevice, m_rendererVk->m_occlusionQueries.queryPool, it.queryIndex, 1, sizeof(uint64), &numSamplesPassed, sizeof(uint64), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+		else
+			numSamplesPassed = m_rendererVk->m_occlusionQueries.ptrQueryResults[it.queryIndex];
+		m_acccumulatedSum += numSamplesPassed;
 		releaseQueryIndex(it.queryIndex);
 		list_queryFragments.erase(list_queryFragments.begin());
 	}

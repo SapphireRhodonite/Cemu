@@ -1242,6 +1242,11 @@ bool AArch64GenContext_t::macro(IMLInstruction* imlInstruction)
 		brk(0xf000);
 		return true;
 	}
+	else if (imlInstruction->operation == IMLOperation::MACRO_MEMORY_BARRIER)
+	{
+		dmb(BarOpt::ISH);
+		return true;
+	}
 	else if (imlInstruction->operation == IMLOperation::MACRO_COUNT_CYCLES)
 	{
 		uint32 cycleCount = imlInstruction->op_macro.param;

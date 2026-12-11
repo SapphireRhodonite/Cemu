@@ -167,7 +167,7 @@ void LatteQuery_CancelActiveGPU7Queries();
 
 void LatteStreamout_InitCache();
 sint32 LatteStreamout_GetRingBufferSize();
-void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount);
+void LatteStreamout_PrepareDrawcall(uint32 count, uint32 instanceCount, MPTR indexData = MPTR_NULL, Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE indexType = Latte::LATTE_VGT_DMA_INDEX_TYPE::E_INDEX_TYPE::AUTO);
 void LatteStreamout_FinishDrawcall(bool useDirectMemoryMode);
 
 // timing

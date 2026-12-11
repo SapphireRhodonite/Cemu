@@ -176,6 +176,7 @@ enum class IMLOperation : uint8
 	MACRO_COUNT_CYCLES,	// decrease current remaining thread cycles by a certain amount
 	MACRO_HLE,			// HLE function call
 	MACRO_LEAVE,			// leaves recompiler and switches to interpeter
+	MACRO_MEMORY_BARRIER,
 	// debugging
 	MACRO_DEBUGBREAK,	// throws a debugbreak
 

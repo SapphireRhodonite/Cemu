@@ -5,6 +5,7 @@
 #include "input/InputManager.h"
 #include "JNIUtils.h"
 #include "input/emulated/EmulatedController.h"
+#include "input/emulated/WiimoteController.h"
 
 #include <android/sensor.h>
 
@@ -80,13 +81,32 @@ namespace NativeInput
 		JNIUtils::Scopedjobject m_callbacksObject;
 	};
 
+	bool IsDeviceOnWiimote()
+	{
+		for (size_t i = 0; i < InputManager::kMaxController; ++i)
+		{
+			auto emulatedController = InputManager::instance().get_controller(i);
+			if (!emulatedController || emulatedController->type() != EmulatedController::Type::Wiimote)
+				continue;
+			for (const auto& controller : emulatedController->get_controllers())
+			{
+				if (controller->api() == InputAPI::Device)
+					return true;
+			}
+		}
+		return false;
+	}
+
 	void OnTouchEvent(sint32 x, sint32 y, bool isTV, bool status = true)
 	{
+		const bool isPointer = isTV && IsDeviceOnWiimote();
+		if (isTV)
+			DeviceController::process_touch(x, y, status && isPointer);
 		auto& instance = InputManager::instance();
 		auto& touchInfo = isTV ? instance.m_main_mouse : instance.m_pad_mouse;
 		std::scoped_lock lock(touchInfo.m_mutex);
 		touchInfo.position = {x, y};
-		touchInfo.left_down = touchInfo.left_down_toggle = status;
+		touchInfo.left_down = touchInfo.left_down_toggle = status && !isPointer;
 	}
 
 	std::pair<EmulatedControllerPtr, ControllerPtr> GetDeviceControllerPair()
@@ -256,6 +276,24 @@ Java_info_cemu_cemu_nativeinterface_NativeInput_getVPADScreenToggle([[maybe_unus
 	if (emulatedController == nullptr || emulatedController->type() != EmulatedController::Type::VPAD)
 		throw std::runtime_error(fmt::format("Invalid controller type for controller {}, expected VPAD", index));
 	return dynamic_cast<VPADController*>(emulatedController.get())->is_screen_active_toggle();
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT void JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeInput_setWiimoteDeviceType([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint index, jint deviceType)
+{
+	auto emulatedController = EmulatedControllerManager::GetController(index).GetControllerPtr();
+	if (emulatedController == nullptr || emulatedController->type() != EmulatedController::Type::Wiimote)
+		throw std::runtime_error(fmt::format("Invalid controller type for controller {}, expected Wiimote", index));
+	dynamic_cast<WiimoteController*>(emulatedController.get())->set_device_type(static_cast<WPADDeviceType>(deviceType));
+}
+
+extern "C" [[maybe_unused]] JNIEXPORT jint JNICALL
+Java_info_cemu_cemu_nativeinterface_NativeInput_getWiimoteDeviceType([[maybe_unused]] JNIEnv* env, [[maybe_unused]] jclass clazz, jint index)
+{
+	auto emulatedController = EmulatedControllerManager::GetController(index).GetControllerPtr();
+	if (emulatedController == nullptr || emulatedController->type() != EmulatedController::Type::Wiimote)
+		throw std::runtime_error(fmt::format("Invalid controller type for controller {}, expected Wiimote", index));
+	return static_cast<jint>(dynamic_cast<WiimoteController*>(emulatedController.get())->get_device_type());
 }
 
 extern "C" [[maybe_unused]] JNIEXPORT jboolean JNICALL

@@ -40,6 +40,7 @@ namespace H264
 		struct DecodedSlice
 		{
 			bool isUsed{false};
+			bool hasDecodeError{false};
 			DecodeResult result;
 			DataToDecode dataToDecode;
 		};
@@ -70,6 +71,7 @@ namespace H264
 			ds.dataToDecode.m_data = ds.dataToDecode.m_buffer.data();
 			ds.dataToDecode.m_length = length;
 
+			ds.hasDecodeError = false;
 			ds.result.isDecoded = false;
 			ds.result.imageOutput = imagePtr;
 			ds.result.timestamp = timestamp;
@@ -109,6 +111,11 @@ namespace H264
 			return *m_flushEvt;
 		}
 
+		bool TakeDecodeError()
+		{
+			return m_hasDecodeError.exchange(false);
+		}
+
 	  protected:
 		DecodedSlice& GetFreeDecodedSliceEntry()
 		{
@@ -130,6 +137,7 @@ namespace H264
 		std::vector<uint32> m_displayQueue; // indices into m_decodedSliceArray, in order of frame display output
 		coreinit::OSEvent* m_displayQueueEvt; // signalled when a new frame is ready for display
 		coreinit::OSEvent* m_flushEvt; // signalled after flush operation finished and all queued slices are decoded
+		std::atomic_bool m_hasDecodeError{false};
 
 		// frame output queue
 		std::mutex m_frameOutputMtx;

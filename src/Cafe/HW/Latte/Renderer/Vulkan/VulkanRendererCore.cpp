@@ -1513,7 +1513,7 @@ bool VulkanRenderer::draw_execute_precheck(uint32 instanceCount, uint32& count, 
 		draw_handleSpecialState5();
 		return true;
 	}
-	if (LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE() == LattePrimitiveMode::RECTS && !m_featureControl.geometryShader && !m_featureControl.deviceExtensions.nv_fill_rectangle) [[unlikely]]
+	if (LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE() == LattePrimitiveMode::RECTS && UseRectFallback() && !m_featureControl.deviceExtensions.nv_fill_rectangle) [[unlikely]]
 	{
 		if (instanceCount != 1 || !draw_handleRECTFallback(count, indexDataMPTR, indexType))
 		{
@@ -1525,7 +1525,7 @@ bool VulkanRenderer::draw_execute_precheck(uint32 instanceCount, uint32& count, 
 	}
 	// prepare streamout
 	m_streamoutState.verticesPerInstance = count;
-	LatteStreamout_PrepareDrawcall(count, instanceCount);
+	LatteStreamout_PrepareDrawcall(count, instanceCount, indexDataMPTR, indexType);
 	return m_state.drawSequenceSkip;
 }
 

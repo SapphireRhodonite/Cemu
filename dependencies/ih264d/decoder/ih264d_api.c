@@ -2921,7 +2921,6 @@ WORD32 ih264d_set_flush_mode(iv_obj_t *dec_hdl, void *pv_api_ip, void *pv_api_op
 
     if(ps_dec->u1_init_dec_flag == 1)
     {
-        ih264d_release_pics_in_dpb((void *)ps_dec, ps_dec->u1_pic_bufs);
         ih264d_release_display_bufs(ps_dec);
     }
 

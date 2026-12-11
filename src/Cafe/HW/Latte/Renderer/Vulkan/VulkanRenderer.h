@@ -512,6 +512,8 @@ private:
 
 	}m_featureControl{};
 	bool m_isPanVK{false};
+	bool m_isTurnip{false};
+	bool m_isQualcommProprietary{false};
 	static bool CheckDeviceExtensionSupport(const VkPhysicalDevice device, FeatureControl& info);
 	static std::vector<const char*> CheckInstanceExtensionSupport(FeatureControl& info);
 
@@ -600,6 +602,7 @@ private:
 	void streamout_begin() override;
 	void bufferCache_copyStreamoutToMainBuffer(uint32 srcOffset, uint32 dstOffset, uint32 size) override;
 	void streamout_rendererFinishDrawcall() override;
+	bool streamout_readback(sint32 ringBufferOffset, uint8* output, uint32 size) override;
 
 	// occlusion queries
 	LatteQueryObject* occlusionQuery_create() override;
@@ -639,6 +642,9 @@ private:
 	// transform feedback ringbuffer
 	VkBuffer m_xfbRingBuffer = VK_NULL_HANDLE;
 	VkDeviceMemory m_xfbRingBufferMemory = VK_NULL_HANDLE;
+	VkBuffer m_xfbReadbackBuffer = VK_NULL_HANDLE;
+	VkDeviceMemory m_xfbReadbackBufferMemory = VK_NULL_HANDLE;
+	uint8* m_xfbReadbackBufferPtr = nullptr;
 
 	// buffer cache (attributes, uniforms and streamout)
 	VkBuffer m_bufferCache = VK_NULL_HANDLE;
@@ -737,6 +743,7 @@ private:
 		VkBuffer bufferQueryResults;
 		VkDeviceMemory memoryQueryResults;
 		uint64* ptrQueryResults;
+		bool readResultsOnHost{false};
 		std::vector<uint16> list_availableQueryIndices;
 	}m_occlusionQueries;
 
@@ -980,6 +987,7 @@ public:
 	bool IsDebugMarkersEnabled() const { return m_featureControl.usingDebugMarkerTool; }
 	bool IsTracingToolEnabled() const { return m_featureControl.usingTracingTool; }
 	bool UseAttachmentFeedbackLoop() const { return m_featureControl.deviceExtensions.attachment_feedback_loop_dynamic_state; }
+	bool UseRectFallback() const { return !m_featureControl.geometryShader || m_isTurnip; }
 	bool HasLogicOp() const { return m_featureControl.logicOp; }
 	bool FormatSupportsLinearFilter(VkFormat format)
 	{

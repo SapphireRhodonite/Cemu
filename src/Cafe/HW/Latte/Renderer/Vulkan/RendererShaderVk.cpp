@@ -276,6 +276,8 @@ void RendererShaderVk::CompileInternal(bool isRenderThread)
 		GenerateShaderPrecompiledCacheFilename(m_type, m_baseHash, m_auxHash, h1, h2);
 		if (m_glslCode.find("relW0") != std::string::npos)
 			h2 ^= 0x52454C5731ull;
+		if (m_glslCode.find("loopIteration") != std::string::npos)
+			h2 ^= 0x4C4F4F50ull;
 		std::vector<uint8> cacheFileData;
 		if (s_spirvCache->GetFile({ h1, h2 }, cacheFileData))
 		{
@@ -382,6 +384,8 @@ void RendererShaderVk::CompileInternal(bool isRenderThread)
 		GenerateShaderPrecompiledCacheFilename(m_type, m_baseHash, m_auxHash, h1, h2);
 		if (m_glslCode.find("relW0") != std::string::npos)
 			h2 ^= 0x52454C5731ull;
+		if (m_glslCode.find("loopIteration") != std::string::npos)
+			h2 ^= 0x4C4F4F50ull;
 		s_spirvCache->AddFile({ h1, h2 }, (const uint8*)spirvBuffer.data(), spirvBuffer.size() * sizeof(uint32));
 	}
 

@@ -5,6 +5,7 @@
 #include "Cafe/HW/Latte/Core/LatteShader.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
+#include "Cafe/HW/Latte/Core/LattePM4.h"
 #include "Cafe/HW/Latte/Core/LattePerformanceMonitor.h"
 #ifdef ENABLE_VULKAN
 #include "Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h"
@@ -595,6 +596,26 @@ void LatteSHRC_UpdatePSBaseHash(uint8* pixelShaderPtr, uint32 pixelShaderSize, b
 	_shaderBaseHash_ps = psHash;
 }
 
+uint32 LatteSHRC_GetLoopCount(const uint32* contextRegisters, LatteConst::ShaderType shaderType, uint32 loopConstIndex)
+{
+	uint32 stageBase = shaderType == LatteConst::ShaderType::Pixel ? 0 : 32;
+	return contextRegisters[LATTE_REG_BASE_LOOP_CONST + stageBase + loopConstIndex] & 0xFFF;
+}
+
+static uint64 LatteSHRC_CalcLoopCountAuxHash(LatteDecompilerShader* shader, uint32* contextRegisters)
+{
+	uint64 auxHash = 0;
+	for (uint32 mask = shader->loopConstMask; mask != 0; mask &= mask - 1)
+	{
+		uint32 loopCount = LatteSHRC_GetLoopCount(contextRegisters, shader->shaderType, std::countr_zero(mask));
+		if (loopCount == 0)
+			continue;
+		auxHash = std::rotl<uint64>(auxHash, 9);
+		auxHash += (uint64)loopCount;
+	}
+	return auxHash;
+}
+
 uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* contextRegisters)
 {
 	// todo - include texture types in aux hash similar to how it is already done in pixel shader
@@ -626,7 +647,7 @@ uint64 LatteSHRC_CalcVSAuxHash(LatteDecompilerShader* vertexShader, uint32* cont
 		}
 	}
 
-	return auxHash + auxHashTex;
+	return auxHash + auxHashTex + LatteSHRC_CalcLoopCountAuxHash(vertexShader, contextRegisters);
 }
 
 uint64 LatteSHRC_CalcGSAuxHash(LatteDecompilerShader* geometryShader)
@@ -690,7 +711,7 @@ uint64 LatteSHRC_CalcPSAuxHash(LatteDecompilerShader* pixelShader, uint32* conte
 	}
 #endif
 
-	return auxHash;
+	return auxHash + LatteSHRC_CalcLoopCountAuxHash(pixelShader, contextRegisters);
 }
 
 static void InitUniformLayoutFromDecompiler(

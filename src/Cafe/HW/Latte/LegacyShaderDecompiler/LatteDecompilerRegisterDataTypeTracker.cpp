@@ -21,7 +21,7 @@ void LatteDecompiler_analyzeDataTypes(LatteDecompilerShaderContext* shaderContex
 	// determine register representation
 	if (shaderContext->analyzer.usesRelativeGPRWrite)
 	{
-		if (g_renderer && g_renderer->UseRelativeWriteSwitch() && !shaderContext->analyzer.usesRelativeGPRRead && !shaderContext->analyzer.relativeGPRWriteNeedsArray)
+		if (g_renderer && g_renderer->UseRelativeWriteSwitch() && !shaderContext->analyzer.relativeGPRWriteNeedsArray)
 			shaderContext->typeTracker.switchRelativeGPRWrites = true;
 		else
 			shaderContext->typeTracker.useArrayGPRs = true;

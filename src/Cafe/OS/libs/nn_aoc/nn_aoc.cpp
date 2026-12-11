@@ -2,6 +2,7 @@
 
 #include "Cafe/OS/libs/nn_aoc/nn_aoc.h"
 #include "Cafe/OS/common/OSCommon.h"
+#include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Cafe/Filesystem/fsc.h"
 #include "Cafe/TitleList/TitleId.h"
 
@@ -84,6 +85,7 @@ namespace nn
 
 		AOC_RESULT AOC_ListTitle(uint32be* titleCountOut, AOCTitle* titleList, uint32 maxCount, void* workBuffer, uint32 workBufferSize)
 		{
+			coreinit::OSSleepTicks(ESPRESSO_TIMER_CLOCK / 100);
 			generateAOCList();
 			for (uint32 i = 0; i < std::min(maxCount, (uint32)sAocCache.size()); i++)
 			{

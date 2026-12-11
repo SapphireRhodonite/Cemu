@@ -799,7 +799,7 @@ void _emitCodeToReadRelativeGPR(LatteDecompilerShaderContext* shaderContext, Lat
 	for(sint32 i=gprBaseIndex; i<LATTE_NUM_GPR; i++)
 	{
 		// only emit access code for registers which are potentially written
-		if((shaderContext->analyzer.gprUseMask[i / 8] & (1 << (i % 8))) == 0 )
+		if((shaderContext->analyzer.gprUseMask[i / 8] & (1 << (i % 8))) == 0 && !shaderContext->typeTracker.switchRelativeGPRWrites)
 			continue;
 		src->addFmt("({}=={})?", indexAccessCode, i-gprBaseIndex);
 		// code to access gpr
@@ -2003,7 +2003,7 @@ static void _emitALUGroupRelativeGPRWrites(LatteDecompilerShaderContext* shaderC
 		src->addFmt("switch({}+ARi.{}) {{" _CRLF, inst.destGpr, _getElementStrByIndex(inst.indexMode & 3));
 		for (sint32 gprIndex = 0; gprIndex < LATTE_NUM_GPR; gprIndex++)
 		{
-			if ((shaderContext->analyzer.gprUseMask[gprIndex / 8] & (1 << (gprIndex % 8))) == 0)
+			if ((shaderContext->analyzer.gprUseMask[gprIndex / 8] & (1 << (gprIndex % 8))) == 0 && !shaderContext->analyzer.usesRelativeGPRRead)
 				continue;
 			src->addFmt("case {}: {}.{} = relW{}", gprIndex, _getRegisterVarName(shaderContext, gprIndex), _getElementStrByIndex(inst.destElem), inst.aluUnit);
 			_appendRegisterTypeSuffix(src, shaderContext->typeTracker.defaultDataType);
@@ -3683,6 +3683,13 @@ void LatteDecompiler_emitClauseCode(LatteDecompilerShaderContext* shaderContext,
 			src->addFmt("while( {} == true && loopCounter{} < 500 )" _CRLF, _getActiveMaskCVarName(shaderContext, cfInstruction->activeStackDepth + 1), (sint32)cfInstruction->cfAddr);
 			src->add("{" _CRLF);
 			src->addFmt("loopCounter{}++;" _CRLF, (sint32)cfInstruction->cfAddr);
+		}
+		else if (cfInstruction->type == GPU7_CF_INST_LOOP_START_NO_AL && shaderContext->shader->shaderType != LatteConst::ShaderType::Geometry)
+		{
+			src->addFmt("int loopIteration{} = 0;" _CRLF, (sint32)cfInstruction->cfAddr);
+			src->addFmt("while( {} == true && loopIteration{} < {} )" _CRLF, _getActiveMaskCVarName(shaderContext, cfInstruction->activeStackDepth + 1), (sint32)cfInstruction->cfAddr, LatteSHRC_GetLoopCount(shaderContext->contextRegisters, shaderContext->shader->shaderType, cfInstruction->cfConst));
+			src->add("{" _CRLF);
+			src->addFmt("loopIteration{}++;" _CRLF, (sint32)cfInstruction->cfAddr);
 		}
 		else
 		{

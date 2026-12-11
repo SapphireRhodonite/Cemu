@@ -119,7 +119,7 @@ namespace H264
 			cemu_assert_debug(s_dec_op.u4_output_present != 0);
 
 			result.result.isDecoded = true;
-			result.result.hasFrame = s_dec_op.u4_output_present != 0;
+			result.result.hasFrame = s_dec_op.u4_output_present != 0 && !result.hasDecodeError;
 			result.result.frameWidth = s_dec_op.u4_pic_wd;
 			result.result.frameHeight = s_dec_op.u4_pic_ht;
 			result.result.bytesPerRow = (s_dec_op.u4_pic_wd + 0xFF) & ~0xFF;
@@ -186,9 +186,19 @@ namespace H264
 			}
 			else if (status != 0)
 			{
-				cemuLog_log(LogType::Force, "H264: Failed to decode frame (error 0x{:08x})", status);
-				decodedSlice.result.hasFrame = false;
-				cemu_assert_unimplemented();
+				cemuLog_log(LogType::Force, "H264: Failed to decode frame (error 0x{:08x}, 0x{:08x}, decoded {})", status, s_dec_op.u4_error_code, s_dec_op.u4_frame_decoded_flag);
+				m_hasDecodeError = true;
+				if (!s_dec_op.u4_frame_decoded_flag)
+				{
+					std::unique_lock _l(m_decodeQueueMtx);
+					decodedSlice.result.isDecoded = true;
+					decodedSlice.result.hasFrame = false;
+					m_displayQueue.push_back(s_dec_ip.u4_ts);
+					_l.unlock();
+					coreinit::OSSignalEvent(m_displayQueueEvt);
+				}
+				else
+					decodedSlice.hasDecodeError = true;
 				return;
 			}
 

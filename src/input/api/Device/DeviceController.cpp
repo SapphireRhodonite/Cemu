@@ -1,4 +1,17 @@
 #include "DeviceController.h"
+#include "Cafe/HW/Latte/Core/Latte.h"
+
+namespace
+{
+	glm::vec2 ToScreenImagePosition(glm::ivec2 position)
+	{
+		glm::ivec2 imagePos, imageSize;
+		LatteRenderTarget_getScreenImageArea(&imagePos.x, &imagePos.y, &imageSize.x, &imageSize.y, nullptr, nullptr, false);
+		if (imageSize.x <= 0 || imageSize.y <= 0)
+			return {};
+		return glm::clamp(glm::vec2(position - imagePos) / glm::vec2(imageSize), 0.0f, 1.0f);
+	}
+}
 
 DeviceController::DeviceController() : base_type("device", "device")
 {
@@ -92,4 +105,36 @@ void DeviceController::set_motion_enabled(bool enabled)
 {
 	std::scoped_lock lock{s_mutex};
 	s_has_motion = enabled;
+}
+
+bool DeviceController::has_position()
+{
+	std::scoped_lock lock{s_mutex};
+	return s_touch_down;
+}
+
+glm::vec2 DeviceController::get_position()
+{
+	std::scoped_lock lock{s_mutex};
+	return ToScreenImagePosition(s_touch_position);
+}
+
+glm::vec2 DeviceController::get_prev_position()
+{
+	std::scoped_lock lock{s_mutex};
+	return ToScreenImagePosition(s_prev_touch_position);
+}
+
+PositionVisibility DeviceController::GetPositionVisibility()
+{
+	return has_position() ? PositionVisibility::FULL : PositionVisibility::NONE;
+}
+
+void DeviceController::process_touch(sint32 x, sint32 y, bool down)
+{
+	std::scoped_lock lock{s_mutex};
+	const glm::ivec2 position{x, y};
+	s_prev_touch_position = s_touch_down ? s_touch_position : position;
+	s_touch_position = position;
+	s_touch_down = down;
 }

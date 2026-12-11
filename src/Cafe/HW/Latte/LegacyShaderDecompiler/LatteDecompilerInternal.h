@@ -99,6 +99,7 @@ struct LatteDecompilerCFInstruction
 	// misc
 	uint32 cfCond{};
 	uint32 popCount{};
+	uint32 cfConst{};
 	// information from analyzer stage
 	bool modifiesPredicate{};
 	bool modifiesActiveMask{};

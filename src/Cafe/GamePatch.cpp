@@ -1,5 +1,7 @@
 #include "Cafe/OS/common/OSCommon.h"
 #include "Cafe/OS/RPL/rpl.h"
+#include "Cafe/OS/RPL/rpl_structs.h"
+#include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Cafe/HW/Espresso/Interpreter/PPCInterpreterInternal.h"
 #include "CafeSystem.h"
 #include "config/ActiveSettings.h" // Selectively add some patches based on network settings.
@@ -117,6 +119,53 @@ void hleExport_pmcs_yellowPaintStarCrashWorkaround(PPCInterpreter_t* hCPU)
 		return;
 	}
 	hCPU->instructionPointer = hCPU->spr.LR;
+}
+
+void hleExport_watchDogs_hasPendingRequests(PPCInterpreter_t* hCPU)
+{
+	uint32 requestManager = hCPU->gpr[3];
+	uint32 hasPendingRequests = 1;
+	if (requestManager != MPTR_NULL && memory_readU32(requestManager + 0x42C) != MPTR_NULL)
+		hasPendingRequests = memory_readU32(requestManager + 0x494) != 0 ? 1 : 0;
+	osLib_returnFromFunction(hCPU, hasPendingRequests);
+}
+
+void hleExport_bayonetta_waitForJob(PPCInterpreter_t* hCPU)
+{
+	uint32 slotAddr = hCPU->gpr[11] + hCPU->gpr[30];
+	uint32 job;
+	while ((job = memory_readU32(slotAddr)) == MPTR_NULL)
+		coreinit::OSSleepTicks(ESPRESSO_TIMER_CLOCK / 1000);
+	osLib_returnFromFunction(hCPU, job);
+}
+
+static std::mutex s_sonicLostWorldSListMutex;
+
+void hleExport_sonicLostWorld_pushSList(PPCInterpreter_t* hCPU)
+{
+	std::lock_guard _l(s_sonicLostWorldSListMutex);
+	auto head = (std::atomic<uint32be>*)memory_getPointerFromVirtualOffset(hCPU->gpr[3]);
+	uint32be entry = head->load();
+	do
+		memory_writeU32(hCPU->gpr[4], entry);
+	while (!head->compare_exchange_weak(entry, hCPU->gpr[4]));
+	osLib_returnFromFunction(hCPU, entry);
+}
+
+void hleExport_sonicLostWorld_popSList(PPCInterpreter_t* hCPU)
+{
+	std::lock_guard _l(s_sonicLostWorldSListMutex);
+	auto head = (std::atomic<uint32be>*)memory_getPointerFromVirtualOffset(hCPU->gpr[3]);
+	uint32be entry = head->load();
+	while (entry != MPTR_NULL && !head->compare_exchange_weak(entry, memory_readU32(entry)));
+	osLib_returnFromFunction(hCPU, entry);
+}
+
+void hleExport_sonicLostWorld_popSListWhole(PPCInterpreter_t* hCPU)
+{
+	std::lock_guard _l(s_sonicLostWorldSListMutex);
+	auto head = (std::atomic<uint32be>*)memory_getPointerFromVirtualOffset(hCPU->gpr[3]);
+	osLib_returnFromFunction(hCPU, head->exchange(hCPU->gpr[4]));
 }
 
 uint8 hleSignature_wwhd_0173B2A0[] = {0x8D,0x43,0x00,0x01,0x7C,0xC9,0x52,0x78,0x55,0x2C,0x15,0xBA,0x7C,0x0C,0x28,0x2E,0x54,0xC8,0xC2,0x3E,0x7D,0x06,0x02,0x78,0x42,0x00,0xFF,0xE8,0x7C,0xC3,0x30,0xF8};
@@ -466,6 +515,48 @@ void GamePatch_scan()
 			memory_writeU32(0x02814138, opcode);
 		}
 	}
+	else if (CafeSystem::GetRPXHashUpdated() == 0x95FD128B)
+	{
+		if (memory_readU32(0x02062DD8) == 0x4801B0ED)
+		{
+			cemuLog_log(LogType::Force, "Patching Watch Dogs archive thread race condition at: 0x{:08x}", 0x02062DD8);
+			uint32 funcAddr = PPCInterpreter_makeCallableExportDepr(hleExport_watchDogs_hasPendingRequests);
+			uint32 opc = 0x48000000;
+			opc |= PPC_OPC_LK;
+			opc |= PPC_OPC_AA;
+			opc |= funcAddr;
+			memory_writeU32(0x02062DD8, opc);
+		}
+	}
+	else if (CafeSystem::GetRPXHashUpdated() == 0xB3CAD878)
+	{
+		if (memory_readU32(0x02007948) == 0x809E02AC)
+		{
+			cemuLog_log(LogType::Force, "Patching Luv Me Buddies Wonderland TV buffer allocation size at: 0x{:08x}", 0x02007948);
+			memory_writeU32(0x02007948, 0x3C800071);
+		}
+	}
+	else if (CafeSystem::GetRPXHashUpdated() == 0x61688449)
+	{
+		for (uint32 patchAddr : { 0x02393770, 0x0239380C, 0x0239383C })
+		{
+			if (memory_readU32(patchAddr) == 0x80990008)
+			{
+				cemuLog_log(LogType::Force, "Patching Wii Fit U second pointing device read at: 0x{:08x}", patchAddr);
+				memory_writeU32(patchAddr, 0x38800000);
+			}
+		}
+	}
+	else if (CafeSystem::GetRPXHashUpdated() == 0x78278A63)
+	{
+		if (memory_readU32(0x036A74F8) == 0x7C60F028 && memory_readU32(0x036A7524) == 0x7D801828 && memory_readU32(0x036A7550) == 0x7C606028)
+		{
+			cemuLog_log(LogType::Force, "Patching Sonic Lost World lock-free list race condition at: 0x{:08x}", 0x036A74D8);
+			memory_writeU32(0x036A74D8, 0x48000002 | PPCInterpreter_makeCallableExportDepr(hleExport_sonicLostWorld_pushSList));
+			memory_writeU32(0x036A7524, 0x48000002 | PPCInterpreter_makeCallableExportDepr(hleExport_sonicLostWorld_popSList));
+			memory_writeU32(0x036A754C, 0x48000002 | PPCInterpreter_makeCallableExportDepr(hleExport_sonicLostWorld_popSListWhole));
+		}
+	}
 
 	// disable SM3DW dynamic resolution scaling (fixes level 1-5 spamming lots of texture creates when gradually resizing framebuffer)
 	hleAddr = hle_locate(sm3dw_dynFrameBufferResScale, nullptr, sizeof(sm3dw_dynFrameBufferResScale));
@@ -520,6 +611,24 @@ void GamePatch_scan()
 
 	uint32 hleInstallEnd = GetTickCount();
 	cemuLog_log(LogType::Force, "HLE scan time: {}ms", hleInstallEnd-hleInstallStart);
+}
+
+void GamePatch_NotifyModuleLoaded(const RPLModule* rpl)
+{
+	if (rpl->patchCRC == 0x62350931)
+	{
+		uint32 patchAddr = rpl->regionMappingBase_text.GetMPTR() + 0xC86BCC;
+		if (memory_readU32(patchAddr) == 0x7C6BF02E)
+		{
+			cemuLog_log(LogType::Force, "Patching Bayonetta job queue race condition at: 0x{:08x}", patchAddr);
+			uint32 funcAddr = PPCInterpreter_makeCallableExportDepr(hleExport_bayonetta_waitForJob);
+			uint32 opc = 0x48000000;
+			opc |= PPC_OPC_LK;
+			opc |= PPC_OPC_AA;
+			opc |= funcAddr;
+			memory_writeU32(patchAddr, opc);
+		}
+	}
 }
 
 RunAtCemuBoot _loadGamePatchAPI([]()

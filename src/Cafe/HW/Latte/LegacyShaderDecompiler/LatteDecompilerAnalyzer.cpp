@@ -473,6 +473,8 @@ void LatteDecompiler_analyzeSubroutine(LatteDecompilerShaderContext* shaderConte
 				 cfInstruction.type == GPU7_CF_INST_LOOP_START_NO_AL)
 		{
 			shaderContext->analyzer.modifiesPixelActiveState = true;
+			if (cfInstruction.type == GPU7_CF_INST_LOOP_START_NO_AL)
+				shaderContext->shader->loopConstMask |= (1u << cfInstruction.cfConst);
 		}
 		else if (cfInstruction.type == GPU7_CF_INST_LOOP_BREAK)
 		{

@@ -806,11 +806,13 @@ bool PPCRecompilerImlGen_BCSPR(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 
 bool PPCRecompilerImlGen_ISYNC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
+	ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_MEMORY_BARRIER, 0, 0, 0, IMLREG_INVALID);
 	return true;
 }
 
 bool PPCRecompilerImlGen_SYNC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
+	ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_MEMORY_BARRIER, 0, 0, 0, IMLREG_INVALID);
 	return true;
 }
 
@@ -2451,6 +2453,7 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 		case 470:
 			break;
 		case 854:
+			PPCRecompilerImlGen_SYNC(ppcImlGenContext, opcode);
 			break;
 		case 87: // LBZX
 			PPCRecompilerImlGen_LOAD_INDEXED(ppcImlGenContext, opcode, 8, false, true, false);
@@ -3252,6 +3255,7 @@ void PPCRecompiler_SetSegmentsUncertainFlow(ppcImlGenContext_t& ppcImlGenContext
 					break;
 				case IMLOperation::MACRO_DEBUGBREAK:
 				case IMLOperation::MACRO_COUNT_CYCLES:
+				case IMLOperation::MACRO_MEMORY_BARRIER:
 					break;
 				default:
 				cemu_assert_unimplemented();

@@ -21,6 +21,8 @@ LatteTextureVk::LatteTextureVk(class VulkanRenderer* vkRenderer, Latte::E_DIM di
 		effectiveBaseHeight = overwriteInfo.height;
 		effectiveBaseDepth = overwriteInfo.depth;
 	}
+	effectiveBaseWidth = std::max(1, effectiveBaseWidth);
+	effectiveBaseHeight = std::max(1, effectiveBaseHeight);
 	effectiveBaseDepth = std::max(1, effectiveBaseDepth);
 
 	imageInfo.extent.width = effectiveBaseWidth;

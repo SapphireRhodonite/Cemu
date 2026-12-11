@@ -5,6 +5,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Thread.h"
 #include "Common/FileStream.h"
 #include "Cafe/CafeSystem.h"
+#include "Cafe/OS/libs/nfc/nfc.h"
 
 std::recursive_mutex g_nfpMutex;
 
@@ -977,12 +978,17 @@ namespace nn::nfp
 
 		memset(callbackParam, 0x00, sizeof(NFCTagInfoCallbackParam_t));
 
-		memcpy(callbackParam->uid, nfp_data.amiiboProcessedData.uid, nfp_data.amiiboProcessedData.uidLength);
-		callbackParam->uidLength = (uint8)nfp_data.amiiboProcessedData.uidLength;
+		sint32 result = NFC_MAKE_RESULT(NFC_RESULT_BASE_GET_TAG_INFO, NFC_RESULT_TAG_INFO_TIMEOUT);
+		if (nfp_data.hasActiveAmiibo)
+		{
+			memcpy(callbackParam->uid, nfp_data.amiiboProcessedData.uid, nfp_data.amiiboProcessedData.uidLength);
+			callbackParam->uidLength = (uint8)nfp_data.amiiboProcessedData.uidLength;
+			result = NFC_RESULT_SUCCESS;
+		}
 
 		nnNfpUnlock();
 
-		PPCCoreCallback(functionPtr, index, 0, _callbackParam.GetPointer(), userParam);
+		PPCCoreCallback(functionPtr, index, result, _callbackParam.GetPointer(), userParam);
 
 		return 0; // 0 -> success
 	}

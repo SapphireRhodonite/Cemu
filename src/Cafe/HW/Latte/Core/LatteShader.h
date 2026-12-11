@@ -19,6 +19,7 @@ LatteDecompilerShader* LatteSHRC_GetActivePixelShader();
 LatteDecompilerShader* LatteSHRC_FindVertexShader(uint64 baseHash, uint64 auxHash);
 LatteDecompilerShader* LatteSHRC_FindGeometryShader(uint64 baseHash, uint64 auxHash);
 LatteDecompilerShader* LatteSHRC_FindPixelShader(uint64 baseHash, uint64 auxHash);
+uint32 LatteSHRC_GetLoopCount(const uint32* contextRegisters, LatteConst::ShaderType shaderType, uint32 loopConstIndex);
 
 
 #define GPU7_PS_MAX_INPUTS	32

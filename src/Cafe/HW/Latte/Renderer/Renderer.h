@@ -150,6 +150,7 @@ public:
 	virtual void streamout_setupXfbBuffer(uint32 bufferIndex, sint32 ringBufferOffset, uint32 rangeAddr, uint32 rangeSize) = 0;
 	virtual void streamout_begin() = 0;
 	virtual void streamout_rendererFinishDrawcall() = 0;
+	virtual bool streamout_readback(sint32 ringBufferOffset, uint8* output, uint32 size) { return false; }
 
 	// core drawing logic
 	virtual void draw_beginSequence() = 0;
