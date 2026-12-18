@@ -157,6 +157,10 @@ fun EmulationScreen(
         NativeEmulation.setExternalScreenRotatedLeft(sideMenuState.isExternalScreenRotatedLeft)
     }
 
+    LaunchedEffect(sideMenuState.isMotionEnabled) {
+        setMotionSensorEnabled(sideMenuState.isMotionEnabled)
+    }
+
     LaunchedEffect(Unit) {
         HotkeyManager.actions.collect { action ->
             when (action) {
@@ -188,7 +192,6 @@ fun EmulationScreen(
                         sideMenuState = sideMenuState,
                         updateState = {
                             viewModel.updateSideMenuState(it)
-                            setMotionSensorEnabled(it.isMotionEnabled)
                             NativeEmulation.setReplaceTVWithPadView(it.isTVReplacedWithPad)
                             closeDrawer()
                         },

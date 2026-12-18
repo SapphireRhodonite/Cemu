@@ -106,6 +106,7 @@ class EmulationViewModel(
                     isPadVisible = settings.emulationSettings.isPadVisible,
                     isPadOnExternalDisplay = settings.emulationSettings.isPadOnExternalDisplay,
                     isExternalScreenRotatedLeft = settings.emulationSettings.isExternalScreenRotatedLeft,
+                    isMotionEnabled = settings.emulationSettings.isMotionEnabled,
                     isInputOverlayVisible = settings.inputOverlaySettings.isOverlayEnabled,
                 )
             }
@@ -146,7 +147,8 @@ class EmulationViewModel(
 
         if (oldState.isPadVisible != sideMenuState.isPadVisible ||
             oldState.isPadOnExternalDisplay != sideMenuState.isPadOnExternalDisplay ||
-            oldState.isExternalScreenRotatedLeft != sideMenuState.isExternalScreenRotatedLeft
+            oldState.isExternalScreenRotatedLeft != sideMenuState.isExternalScreenRotatedLeft ||
+            oldState.isMotionEnabled != sideMenuState.isMotionEnabled
         ) {
             viewModelScope.launch {
                 dataStore.updateData {
@@ -155,6 +157,7 @@ class EmulationViewModel(
                             isPadVisible = sideMenuState.isPadVisible,
                             isPadOnExternalDisplay = sideMenuState.isPadOnExternalDisplay,
                             isExternalScreenRotatedLeft = sideMenuState.isExternalScreenRotatedLeft,
+                            isMotionEnabled = sideMenuState.isMotionEnabled,
                         )
                     )
                 }

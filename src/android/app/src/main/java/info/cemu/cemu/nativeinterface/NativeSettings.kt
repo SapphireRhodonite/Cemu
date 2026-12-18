@@ -32,6 +32,7 @@ object NativeSettings {
     external fun setVsyncMode(value: Int)
 
     object FullscreenScaling {
+        const val SAME_AS_MAIN_SCREEN: Int = -1
         const val KEEP_ASPECT_RATIO: Int = 0
         const val STRETCH: Int = 1
     }
@@ -41,6 +42,12 @@ object NativeSettings {
 
     @JvmStatic
     external fun setFullscreenScaling(value: Int)
+
+    @JvmStatic
+    external fun getPadFullscreenScaling(): Int
+
+    @JvmStatic
+    external fun setPadFullscreenScaling(value: Int)
 
     object ScalingFilter {
         const val BILINEAR_FILTER: Int = 0

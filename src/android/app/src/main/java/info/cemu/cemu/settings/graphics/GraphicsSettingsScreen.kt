@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
@@ -78,6 +79,18 @@ fun GraphicsSettingsScreen(navigateBack: () -> Unit, goToCustomDriversSettings: 
             ),
         )
         SingleSelection(
+            label = tr("GamePad screen scaling"),
+            icon = Icons.Rounded.Gamepad,
+            initialChoice = NativeSettings::getPadFullscreenScaling,
+            onChoiceChanged = NativeSettings::setPadFullscreenScaling,
+            choiceToString = { fullscreenScalingModeToString(it) },
+            choices = listOf(
+                NativeSettings.FullscreenScaling.SAME_AS_MAIN_SCREEN,
+                NativeSettings.FullscreenScaling.KEEP_ASPECT_RATIO,
+                NativeSettings.FullscreenScaling.STRETCH
+            ),
+        )
+        SingleSelection(
             label = tr("Upscale filter"),
             icon = Icons.Rounded.ZoomIn,
             initialChoice = NativeSettings::getUpscalingFilter,
@@ -112,6 +125,7 @@ private fun vsyncModeToString(vsyncMode: Int) = when (vsyncMode) {
 }
 
 private fun fullscreenScalingModeToString(fullscreenScaling: Int) = when (fullscreenScaling) {
+    NativeSettings.FullscreenScaling.SAME_AS_MAIN_SCREEN -> tr("Same as main screen")
     NativeSettings.FullscreenScaling.KEEP_ASPECT_RATIO -> tr("Keep aspect ratio")
     NativeSettings.FullscreenScaling.STRETCH -> tr("Stretch")
     else -> throw IllegalArgumentException("Invalid fullscreen scaling mode:  $fullscreenScaling")

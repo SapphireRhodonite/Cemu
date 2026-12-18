@@ -856,14 +856,19 @@ sint32 _currentOutputImageHeight = 0;
 void LatteRenderTarget_getScreenImageArea(sint32* x, sint32* y, sint32* width, sint32* height, sint32* fullWidth, sint32* fullHeight, bool padView)
 {
 	int w, h;
+	sint32 scaling = GetConfig().fullscreen_scaling;
 	if(padView && WindowSystem::IsPadWindowOpen())
+	{
 		WindowSystem::GetPadWindowPhysSize(w, h);
+		if (GetConfig().pad_fullscreen_scaling != kSameAsMainWindow)
+			scaling = GetConfig().pad_fullscreen_scaling;
+	}
 	else
 		WindowSystem::GetWindowPhysSize(w, h);
 
 	sint32 scaledOutputX;
 	sint32 scaledOutputY;
-	if (GetConfig().fullscreen_scaling == kKeepAspectRatio)
+	if (scaling == kKeepAspectRatio)
 	{
 		// calculate maximum possible resolution with intact aspect ratio
 		scaledOutputX = w;

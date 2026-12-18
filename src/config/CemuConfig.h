@@ -98,6 +98,7 @@ enum UpscalingFilter
 
 enum FullscreenScaling
 {
+	kSameAsMainWindow = -1,
 	kKeepAspectRatio,
 	kStretch,
 };
@@ -499,6 +500,7 @@ struct CemuConfig
 	ConfigValue<sint32> upscale_filter{kBicubicFilter};
 	ConfigValue<sint32> downscale_filter{kLinearFilter};
 	ConfigValue<sint32> fullscreen_scaling{kKeepAspectRatio};
+	ConfigValue<sint32> pad_fullscreen_scaling{kSameAsMainWindow};
 
 	// audio
 	sint32 audio_api = 0;

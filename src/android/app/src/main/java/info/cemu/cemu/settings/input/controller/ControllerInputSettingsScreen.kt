@@ -303,7 +303,7 @@ private fun ControllerSettingsDialog(
                     enabled = canUseMotion,
                     description = when {
                         controllerType != EmulatedControllerType.VPAD -> tr("Requires Wii U GamePad")
-                        !controller.hasMotion -> tr("Controller has no motion sensors")
+                        !controller.hasMotion -> tr("Controller has no motion sensors. To use this device's sensors, enable Motion in Device settings")
                         else -> null
                     },
                 )
