@@ -44,7 +44,7 @@ fun GeneralSettingsScreen(
         Button(
             label = tr("Data storage"),
             iconVector = Icons.Rounded.SdStorage,
-            description = tr("Choose where Cemu stores saves, MLC, settings and cache"),
+            description = tr("Choose where WatermelonU stores saves, MLC, settings and cache"),
             onClick = dropUnlessResumed { goToDataStorageSettings() },
         )
         SingleSelection(

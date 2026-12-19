@@ -207,7 +207,7 @@ private fun ScreenContentGeneric(
     val railFocus = remember { FocusRequester() }
     var contentHasFocus by remember { mutableStateOf(false) }
     BackHandler(enabled = showRail && rail?.isRoot == true) {
-        if (contentHasFocus && runCatching { railFocus.requestFocus() }.isSuccess) return@BackHandler
+        if (contentHasFocus && runCatching { railFocus.requestFocus() }.getOrDefault(false)) return@BackHandler
         rail?.exit?.invoke()
     }
     CompositionLocalProvider(LocalScreenTitle provides title) {

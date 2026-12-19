@@ -4,6 +4,9 @@
 #include "WindowSystem.h"
 #include "util/MemMapper/MemMapper.h"
 #include "config/ActiveSettings.h"
+#if !BOOST_OS_WINDOWS
+#include <sys/mman.h>
+#endif
 
 uint8* memory_base = NULL; // base address of the reserved 4GB space
 uint8* memory_elfCodeArena = NULL;
@@ -133,7 +136,7 @@ void memory_init()
 	if (!memory_base)
 	{
 		uint8* reservation = (uint8*)MemMapper::ReserveMemory(nullptr, (size_t)0x200000000, MemMapper::PAGE_PERMISSION::P_RW);
-		if (reservation)
+		if (reservation && reservation != MAP_FAILED)
 		{
 			uint8* aligned = (uint8*)(((uintptr_t)reservation + 0xFFFFFFFFull) & ~(uintptr_t)0xFFFFFFFFull);
 			uint8* reservationEnd = reservation + 0x200000000ull;

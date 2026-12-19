@@ -52,13 +52,11 @@ class GamesListViewModel : ViewModel() {
     }
 
     fun setGameTitleFavorite(game: Game, isFavorite: Boolean) {
-        if (!_games.value.contains(game)) {
-            return
-        }
+        val current = _games.value.firstOrNull { it.titleId == game.titleId } ?: return
         NativeGameTitles.setGameTitleFavorite(game.titleId, isFavorite)
         _games.value = _games.value.toMutableSet().apply {
-            remove(game)
-            add(game.copy(isFavorite = isFavorite))
+            remove(current)
+            add(current.copy(isFavorite = isFavorite))
         }
     }
 

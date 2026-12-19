@@ -660,11 +660,6 @@ bool PPCRecompilerImlGen_BC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 	{
 		if (useDecrementer)
 			return false;
-		if (ignoreCondition)
-		{
-			ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_BL, ppcImlGenContext->ppcAddressOfCurrentInstruction, jumpAddressDest, ppcImlGenContext->cyclesSinceLastBranch, IMLREG_INVALID);
-			return true;
-		}
 		// conditional function calls are not supported
 		if( ignoreCondition == false )
 		{

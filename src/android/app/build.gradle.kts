@@ -42,7 +42,7 @@ android {
     compileSdk = 36
     ndkVersion = "29.0.14206865"
     defaultConfig {
-        applicationId = "info.cemu.cemu"
+        applicationId = "info.cemu.cemu.watermelonu"
         providers.gradleProperty("watermelonuApplicationIdSuffix").orNull?.let { applicationIdSuffix = it }
         minSdk = 30
         targetSdk = 35

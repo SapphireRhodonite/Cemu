@@ -513,13 +513,15 @@ private fun EmulationSurfaces(
         val lifecycleObserver = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    padPresentation = PadPresentation(
-                        context = activityNonNull,
-                        display = padDisplayNonNull,
-                        rotateLeft = sideMenuState.isExternalScreenRotatedLeft,
-                        holderCallback = viewModel.padHolderCallback,
-                        touchListener = padPresentationTouchListener,
-                    ).apply { show() }
+                    padPresentation = runCatching {
+                        PadPresentation(
+                            context = activityNonNull,
+                            display = padDisplayNonNull,
+                            rotateLeft = sideMenuState.isExternalScreenRotatedLeft,
+                            holderCallback = viewModel.padHolderCallback,
+                            touchListener = padPresentationTouchListener,
+                        ).apply { show() }
+                    }.getOrNull()
                 }
 
                 Lifecycle.Event.ON_STOP -> {

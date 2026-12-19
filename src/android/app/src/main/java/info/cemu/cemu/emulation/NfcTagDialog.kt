@@ -173,7 +173,7 @@ fun nfcTouchTagErrorMessage(error: Int): String? = when (error) {
 private fun copyToNfcTagsFolder(context: Context, uri: Uri): File {
     val name = context.contentResolver.query(
         uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
-    )?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "amiibo.bin"
+    )?.use { if (it.moveToFirst()) it.getString(0) else null }?.let { File(it).name }?.ifEmpty { null } ?: "amiibo.bin"
     val folder = nfcTagsFolder().apply { mkdirs() }
     val baseName = name.substringBeforeLast('.')
     val extension = name.substring(baseName.length)

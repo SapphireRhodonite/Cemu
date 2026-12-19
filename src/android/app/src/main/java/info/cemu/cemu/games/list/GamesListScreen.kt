@@ -544,7 +544,7 @@ private fun EmptyLibrary(goToSettings: () -> Unit) {
         BigIcon(R.drawable.wmu_folder)
         Text(tr("No games yet"), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Watermelon.colors.ink)
         Text(
-            tr("Add the folder where your Wii U games are in Settings › General › Game paths. Cemu scans every folder inside it."),
+            tr("Add the folder where your Wii U games are in Settings › General › Add game path. Every folder inside it is scanned."),
             fontSize = 16.sp,
             lineHeight = 24.sp,
             color = Watermelon.colors.ink2,
@@ -642,9 +642,9 @@ private fun AppMenuSheet(
         SheetRow(tr("Settings"), R.drawable.wmu_gear, then(goToSettings), modifier = first)
         SheetRow(tr("Graphic packs"), R.drawable.wmu_package, then(goToGraphicPacks))
         SheetRow(tr("Title manager"), R.drawable.wmu_box, then(goToTitleManager))
-        SheetRow(tr("Open Cemu folder"), R.drawable.wmu_folder, then(openCemuFolder))
+        SheetRow(tr("Open WatermelonU folder"), R.drawable.wmu_folder, then(openCemuFolder))
         SheetRow(tr("Share log file"), R.drawable.wmu_share, then(shareLogFile))
-        SheetRow(tr("About Cemu"), R.drawable.wmu_info, then(goToAboutCemu))
+        SheetRow(tr("About WatermelonU"), R.drawable.wmu_info, then(goToAboutCemu))
     }
 }
 
